@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { hashPassword } from "@/lib/pin";
-import { parsePid } from "@/lib/ids";
+import { parsePid, userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
+import type { RosterEntry } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -122,7 +123,7 @@ export async function GET() {
     }
   }
 
-  const roster: Record<string, { userId: string; name: string; served: boolean; claimedAt?: string; claimedBy?: string }[]> = {};
+  const roster: Record<string, RosterEntry[]> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
     const eligible = allUsers.filter((u) => (u.foodSlots ?? []).includes(slot));
     roster[slot] = eligible.map((u) => {
@@ -130,6 +131,8 @@ export async function GET() {
       return {
         userId: String(u._id),
         name: u.name,
+        primaryPid: u.PIDs?.[0] || "",
+        categories: userCategories(u.PIDs),
         served: Boolean(claim),
         claimedAt: claim?.claimedAt instanceof Date ? claim.claimedAt.toISOString() : claim?.claimedAt ? new Date(claim.claimedAt).toISOString() : undefined,
         claimedBy: claim?.claimedBy,
