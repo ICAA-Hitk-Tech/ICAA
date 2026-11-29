@@ -20,7 +20,16 @@ import {
   FaXmark,
   FaCameraRotate,
   FaChartPie,
+  FaRotateRight,
 } from "react-icons/fa6";
+import {
+  BottomTabBar,
+  Card,
+  CardTitle,
+  type TabDef,
+} from "./_components/StaffUI";
+
+type ScannerTab = "camera" | "stats" | "search";
 import { MEAL_SLOTS } from "@/constants/2027/mealSlots";
 import type {
   ScanResult as Result,
@@ -65,7 +74,9 @@ export default function Scanner({
   initialSlot?: string;
 }) {
   const [slot, setSlot] = useState(initialSlot);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<
+    (Result & { detail?: string }) | null
+  >(null);
   const isOnline = useSyncExternalStore(
     subscribeOnline,
     getOnlineSnapshot,
@@ -74,9 +85,7 @@ export default function Scanner({
   const isOffline = !isOnline;
 
   const [stats, setStats] = useState<Stats | null>(null);
-  const [activeTab, setActiveTab] = useState<"camera" | "stats" | "search">(
-    "camera",
-  );
+  const [activeTab, setActiveTab] = useState<ScannerTab>("camera");
   const [muted, setMuted] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
@@ -228,7 +237,7 @@ export default function Scanner({
   const submitScan = useCallback(
     async (id: string) => {
       if (isOffline) {
-        setResult({ status: "NETWORK", name: "Offline: Scanning paused" });
+        setResult({ status: "NETWORK", name: "Offline", detail: "Scanning paused" });
         return;
       }
 
@@ -308,7 +317,8 @@ export default function Scanner({
       } catch {
         setResult({
           status: "NETWORK",
-          name: "Camera unavailable. Allow camera access over HTTPS.",
+          name: "Camera unavailable",
+          detail: "Allow camera access (needs HTTPS)",
         });
       }
     })();
@@ -385,11 +395,25 @@ export default function Scanner({
     }
   };
 
-  // Compact Neo-brutalist Toast Notification (matching CustomToast format)
+
+  const slotName = MEAL_SLOTS.find((s) => s.id === slot)?.label || slot;
+  const pct =
+    stats && stats.eligible > 0
+      ? Math.min(100, Math.round((stats.claimed / stats.eligible) * 100))
+      : 0;
+
+  const tabs: TabDef<ScannerTab>[] = [
+    { id: "camera", label: "Scan", icon: FaQrcode },
+    { id: "stats", label: "Stats", icon: FaChartPie },
+    { id: "search", label: "Search", icon: FaMagnifyingGlass },
+  ];
+
+  /* ── Toast (sits above the bottom tab bar on mobile) ── */
   const ToastResult = result ? (
-    <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-sm z-50">
+    <div className="fixed z-50 left-3 right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:left-auto lg:right-6 lg:bottom-6 lg:w-96">
       <div
-        className={`flex items-center justify-between gap-3 px-4 py-3 sm:px-4 sm:py-3.5 border-2 border-ink text-ink font-bold shadow-[4px_4px_0px_0px_var(--color-ink)] ${
+        role="status"
+        className={`flex items-center gap-3 px-4 h-16 border-2 border-ink shadow-[4px_4px_0_0_var(--color-ink)] ${
           result.status === "OK"
             ? "bg-sea-500 text-paper"
             : result.status === "ALREADY_CLAIMED"
@@ -397,38 +421,44 @@ export default function Scanner({
               : "bg-destructive text-paper"
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <span className="w-8 h-8 shrink-0 flex items-center justify-center border-2 border-current">
           {result.status === "OK" ? (
-            <FaCheck className="w-4 h-4 shrink-0" />
+            <FaCheck className="w-4 h-4" />
           ) : result.status === "ALREADY_CLAIMED" ? (
-            <FaTriangleExclamation className="w-4 h-4 shrink-0" />
+            <FaTriangleExclamation className="w-4 h-4" />
           ) : (
-            <FaXmark className="w-4 h-4 shrink-0" />
+            <FaXmark className="w-4 h-4" />
           )}
-
-          <div className="min-w-0 flex-1">
-            <div className="text-xs sm:text-sm font-serif font-black tracking-tight truncate leading-tight">
-              {result.name ||
-                (result.status === "OK" ? "Participant" : "Unknown")}
-            </div>
-            <div className="text-[11px] font-mono font-medium tracking-wide leading-tight opacity-90 truncate mt-0.5">
-              {result.status === "OK"
-                ? "Meal approved · Serve food"
-                : result.status === "ALREADY_CLAIMED"
-                  ? `Already taken at ${ist(result.at)}`
-                  : result.status === "NOT_ELIGIBLE"
-                    ? "Not eligible for this meal"
-                    : result.status === "WRONG_TIME"
-                      ? "Window closed"
-                      : "Invalid / Scan again"}
-            </div>
+        </span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="font-serif font-black text-base truncate">
+            {result.name ||
+              (result.status === "OK"
+                ? "Participant"
+                : result.status === "NETWORK"
+                  ? "Connection problem"
+                  : "Unknown")}
+          </div>
+          <div className="font-mono text-[11px] opacity-90 truncate">
+            {result.status === "OK"
+              ? "Approved · Serve meal"
+              : result.status === "ALREADY_CLAIMED"
+                ? `Already served at ${ist(result.at)}${result.by ? ` by @${result.by}` : ""}`
+                : result.status === "NOT_ELIGIBLE"
+                  ? "Not eligible for this meal"
+                  : result.status === "WRONG_TIME"
+                    ? "Outside serving window"
+                    : result.status === "BAD_SLOT"
+                      ? "Meal slot not active"
+                      : result.status === "NETWORK"
+                        ? result.detail || "Network error · Try again"
+                        : "Invalid code · Scan again"}
           </div>
         </div>
-
         <button
           onClick={() => setResult(null)}
-          className="ml-1 hover:opacity-75 transition-opacity focus:outline-none cursor-pointer shrink-0 text-inherit"
-          aria-label="Close notification"
+          className="w-8 h-8 shrink-0 flex items-center justify-center hover:opacity-75 cursor-pointer"
+          aria-label="Dismiss"
         >
           <FaXmark className="w-4 h-4" />
         </button>
@@ -436,309 +466,289 @@ export default function Scanner({
     </div>
   ) : null;
 
-  // Search UI Panel
-  const SearchPanel = (
-    <div className="flex flex-col gap-3">
-      <form onSubmit={handleSearch} className="flex gap-2">
-        <input
-          type="text"
-          placeholder="Search Name or PID (e.g. rahul)..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 border-2 border-ink bg-paper px-4 py-3 font-mono text-xs shadow-[2px_2px_0px_0px_var(--color-ink)] focus:outline-none focus:bg-white"
-        />
-        <button
-          type="submit"
-          disabled={isSearching || searchQuery.trim().length < 2}
-          className="px-5 py-3 border-2 border-ink bg-sea-500 text-paper font-sans font-bold text-xs uppercase tracking-wider shadow-[2px_2px_0px_0px_var(--color-ink)] hover:bg-sea-700 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-40 cursor-pointer"
-        >
-          Find
-        </button>
-      </form>
-
-      <div className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1">
-        {searchResults.map((u) => {
-          const alreadyClaimed = u.claimedSlots.includes(slot);
-          const eligible = u.foodSlots.includes(slot);
-          return (
-            <div
-              key={u.id}
-              className="border-2 border-ink bg-surface p-3 flex flex-col gap-1 text-xs font-mono shadow-[2px_2px_0px_0px_var(--color-ink)]"
-            >
-              <div className="flex justify-between font-bold">
-                <span className="text-ink text-sm">{u.name}</span>
-                <span className="text-ink-dim">{u.primaryPid}</span>
+  /* ── Stats panel ── */
+  const StatsPanel = (
+    <Card>
+      <CardTitle
+        icon={FaChartPie}
+        title="Headcount Metrics"
+        right={
+          <button
+            onClick={() => fetchStats(slot)}
+            className="w-8 h-8 inline-flex items-center justify-center hover:bg-ink/5 cursor-pointer"
+            aria-label="Refresh stats"
+          >
+            <FaRotateRight className="w-3 h-3" />
+          </button>
+        }
+      />
+      <div className="p-3 sm:p-4 space-y-4">
+        {stats ? (
+          <>
+            <div className="grid grid-cols-3 divide-x divide-ink/15">
+              {(
+                [
+                  ["Served", stats.claimed, "text-grove-600"],
+                  ["Left", stats.remaining, "text-abyss-500"],
+                  ["Eligible", stats.eligible, "text-ink"],
+                ] as const
+              ).map(([label, n, tone]) => (
+                <div
+                  key={label}
+                  className="px-2 py-1 text-center min-w-0"
+                >
+                  <div
+                    className={`font-serif text-2xl sm:text-3xl font-black leading-none ${tone}`}
+                  >
+                    {n}
+                  </div>
+                  <div className="mt-1.5 font-mono text-[10px] uppercase font-bold tracking-wider text-ink-dim truncate">
+                    {label}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between font-mono text-[11px] text-ink-dim whitespace-nowrap">
+                <span className="truncate">{slotName}</span>
+                <span className="font-bold text-ink shrink-0">{pct}%</span>
               </div>
-              <div className="text-[10px] text-ink-dim">{u.roles}</div>
-              <div className="flex justify-between items-center mt-2 pt-2 border-t border-ink/20">
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                    alreadyClaimed
-                      ? "text-gamboge"
-                      : eligible
-                        ? "text-grove-600"
-                        : "text-destructive"
-                  }`}
-                >
-                  {alreadyClaimed
-                    ? "Already Claimed"
-                    : eligible
-                      ? "Eligible"
-                      : "Not Eligible"}
-                </span>
-                <button
-                  onClick={() => submitScan(u.id)}
-                  disabled={alreadyClaimed || !eligible || isOffline}
-                  className="px-3 py-1.5 border-2 border-ink bg-sea-500 text-paper font-bold text-[10px] uppercase shadow-[2px_2px_0px_0px_var(--color-ink)] hover:bg-sea-700 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-30 cursor-pointer"
-                >
-                  Record Meal
-                </button>
+              <div className="h-1.5 bg-ink/10 overflow-hidden">
+                <div
+                  className="h-full bg-sea-500 transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
               </div>
             </div>
-          );
-        })}
+          </>
+        ) : (
+          <p className="font-mono text-xs text-ink-dim text-center py-6 animate-pulse">
+            Loading stats…
+          </p>
+        )}
       </div>
-    </div>
+    </Card>
   );
 
-  // Stats UI Panel
-  const StatsPanel = (
-    <div className="border-2 border-ink bg-surface p-5 shadow-[4px_4px_0px_0px_var(--color-ink)] space-y-4">
-      <div className="border-b-2 border-ink/15 pb-3 flex items-center justify-between">
-        <div>
-          <h3 className="font-serif text-lg font-bold text-ink">
-            Headcount Metrics
-          </h3>
-          <p className="font-mono text-[11px] text-ink-dim">
-            Slot:{" "}
-            <span className="font-bold text-ink">
-              {MEAL_SLOTS.find((s) => s.id === slot)?.label || slot}
-            </span>
-          </p>
-        </div>
-        <button
-          onClick={() => fetchStats(slot)}
-          className="px-2.5 py-1 bg-paper font-mono text-xs border border-ink/40 shadow-[1px_1px_0px_0px_var(--color-ink)] active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
-        >
-          🔄 Refresh
-        </button>
+  /* ── Manual search panel ── */
+  const SearchPanel = (
+    <Card>
+      <CardTitle icon={FaMagnifyingGlass} title="Manual Search & Backup Claim" />
+      <div className="p-3 sm:p-4 space-y-3">
+        <form onSubmit={handleSearch} className="flex gap-2">
+          <input
+            type="search"
+            placeholder="Name or PID"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            autoCapitalize="none"
+            autoCorrect="off"
+            className="flex-1 min-w-0 h-11 border-2 border-ink bg-paper px-3 font-mono text-sm focus:outline-none focus:bg-white"
+          />
+          <button
+            type="submit"
+            disabled={isSearching || searchQuery.trim().length < 2}
+            className="shrink-0 h-11 px-4 border-2 border-ink bg-sea-500 text-paper font-mono font-bold text-xs uppercase shadow-[2px_2px_0_0_var(--color-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-40 cursor-pointer"
+          >
+            {isSearching ? "…" : "Find"}
+          </button>
+        </form>
+
+        <ul className="divide-y divide-ink/15 lg:max-h-96 lg:overflow-y-auto -mx-3 sm:-mx-4 border-t border-ink/15 empty:border-t-0">
+          {searchResults.map((u) => {
+            const alreadyClaimed = u.claimedSlots.includes(slot);
+            const eligible = u.foodSlots.includes(slot);
+            return (
+              <li
+                key={u.id}
+                className="px-3 sm:px-4 py-3 font-mono text-xs space-y-1"
+              >
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="font-sans font-bold text-sm truncate flex-1 min-w-0">
+                    {u.name}
+                  </span>
+                  <span className="text-[10px] text-ink-dim shrink-0">
+                    {u.primaryPid}
+                  </span>
+                </div>
+                <div className="text-[10px] text-ink-dim truncate">
+                  {u.roles || "—"}
+                </div>
+                <div className="flex items-center gap-2 pt-1 whitespace-nowrap">
+                  <span
+                    className={`flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wider ${
+                      alreadyClaimed
+                        ? "text-gamboge"
+                        : eligible
+                          ? "text-grove-600"
+                          : "text-destructive"
+                    }`}
+                  >
+                    {alreadyClaimed
+                      ? "Already served"
+                      : eligible
+                        ? "Eligible"
+                        : "Not eligible"}
+                  </span>
+                  <button
+                    onClick={() => submitScan(u.id)}
+                    disabled={alreadyClaimed || !eligible || isOffline}
+                    className="shrink-0 h-8 px-3 bg-sea-500 text-paper font-bold text-[10px] uppercase active:opacity-80 disabled:opacity-30 cursor-pointer"
+                  >
+                    Record meal
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-
-      {stats ? (
-        <div className="grid grid-cols-2 gap-3 font-mono text-xs">
-          <div className="bg-paper p-4 border-2 border-ink shadow-[3px_3px_0px_0px_var(--color-ink)]">
-            <span className="text-[10px] text-ink-dim uppercase block tracking-wider font-bold">
-              Total Served
-            </span>
-            <span className="text-3xl font-black text-grove-600 block my-1">
-              {stats.claimed}
-            </span>
-            <span className="text-[11px] text-ink-dim block">
-              out of {stats.eligible} eligible
-            </span>
-          </div>
-          <div className="bg-paper p-4 border-2 border-ink shadow-[3px_3px_0px_0px_var(--color-ink)]">
-            <span className="text-[10px] text-ink-dim uppercase block tracking-wider font-bold">
-              Remaining
-            </span>
-            <span className="text-3xl font-black text-abyss-500 block my-1">
-              {stats.remaining}
-            </span>
-            <span className="text-[11px] text-ink-dim block">meals left</span>
-          </div>
-        </div>
-      ) : (
-        <p className="font-mono text-xs text-ink/70 text-center py-4">
-          Loading stats...
-        </p>
-      )}
-
-      {stats && stats.eligible > 0 && (
-        <div className="space-y-1.5 pt-2 font-mono text-xs">
-          <div className="flex justify-between text-[11px] text-ink-dim">
-            <span>Distribution Progress</span>
-            <span>{Math.round((stats.claimed / stats.eligible) * 100)}%</span>
-          </div>
-          <div className="w-full h-3.5 bg-paper border-2 border-ink overflow-hidden">
-            <div
-              className="h-full bg-chrome-400 border-r-2 border-ink transition-all duration-300"
-              style={{
-                width: `${Math.min(100, (stats.claimed / stats.eligible) * 100)}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+    </Card>
   );
 
   return (
-    <div className="w-full max-w-7xl mx-auto flex flex-col px-4 sm:px-6 lg:px-8 py-2 gap-4 pb-16 relative">
-      {/* Dynamic Toast for Scan Feedback */}
-      {ToastResult}
-
-      {/* Offline Alert Strip */}
-      {isOffline && (
-        <div className="border-2 border-destructive bg-destructive text-paper p-2.5 font-mono font-bold text-center text-xs tracking-wider uppercase animate-pulse shadow-[4px_4px_0px_0px_var(--color-ink)]">
-          OFFLINE: SCANNING PAUSED
-        </div>
-      )}
-
-      {/* Top Header Bar across full width */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between border-2 border-ink bg-surface p-4 shadow-[4px_4px_0px_0px_var(--color-ink)] gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-chrome flex items-center justify-center font-mono font-bold text-ink border-2 border-ink shadow-[2px_2px_0px_0px_var(--color-ink)] text-sm shrink-0">
-            FD
+    <>
+      <div className="w-full max-w-7xl mx-auto flex flex-col px-4 sm:px-6 lg:px-8 py-2 gap-4 relative">
+        {/* Offline Alert Strip */}
+        {isOffline && (
+          <div className="border-2 border-destructive bg-destructive text-paper p-2.5 font-mono font-bold text-center text-xs tracking-wider uppercase animate-pulse shadow-[4px_4px_0px_0px_var(--color-ink)] whitespace-nowrap">
+            Offline: scanning paused
           </div>
-          <div>
-            <div className="flex items-center gap-1.5 text-ink-dim font-mono text-[10px] uppercase tracking-wider">
-              <FaUtensils className="w-2.5 h-2.5 text-grove-600" />
-              <span>Food Desk · Operations</span>
+        )}
+
+        {/* Volunteer header card */}
+        <div className="border-2 border-ink bg-surface shadow-[4px_4px_0px_0px_var(--color-ink)]">
+          <div className="flex items-center justify-between gap-3 p-3 sm:p-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-ink-dim font-mono text-[10px] uppercase tracking-wider whitespace-nowrap">
+                  <FaUtensils className="w-2.5 h-2.5 text-grove-600" />
+                  <span>Food Desk · Operations</span>
+                </div>
+                <span className="font-serif font-bold text-lg sm:text-2xl text-ink leading-tight block truncate">
+                  <span className="hidden sm:inline">Volunteer: </span>@
+                  {volunteer}
+                </span>
+              </div>
             </div>
-            <span className="font-serif font-bold text-xl sm:text-2xl text-ink leading-tight block">
-              Volunteer: @{volunteer}
-            </span>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-3 self-end sm:self-auto">
-          {/* Active Serving Slot Display (Controlled by Admin) */}
-          <div className="flex items-center gap-2 border-2 border-ink bg-paper px-3 py-1.5 shadow-[2px_2px_0px_0px_var(--color-ink)]">
-            <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim">
+            <div className="flex items-center gap-1 shrink-0">
+              {/* Active slot (desktop/tablet) */}
+              <div className="hidden md:flex items-center gap-2 pr-3 mr-1 border-r border-ink/20 whitespace-nowrap">
+                <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim">
+                  Slot
+                </span>
+                <span className="font-mono text-xs font-black text-ink uppercase">
+                  {slotName}
+                </span>
+              </div>
+              <button
+                onClick={() => setMuted(!muted)}
+                className="w-9 h-9 inline-flex items-center justify-center hover:bg-ink/5 transition cursor-pointer text-ink"
+                title="Toggle Sound"
+                aria-label={muted ? "Unmute" : "Mute"}
+              >
+                {muted ? (
+                  <FaVolumeXmark className="w-4 h-4 text-destructive" />
+                ) : (
+                  <FaVolumeHigh className="w-4 h-4 text-sea-500" />
+                )}
+              </button>
+              <button
+                onClick={handleLogout}
+                className="w-9 h-9 inline-flex items-center justify-center hover:bg-ink/5 transition cursor-pointer text-red-700"
+                title="Sign Out"
+                aria-label="Sign out"
+              >
+                <FaRightFromBracket className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Slot + live progress strip */}
+          <div className="flex items-center gap-2.5 px-3 sm:px-4 h-10 border-t border-ink/15 whitespace-nowrap">
+            <span className="md:hidden font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
               Slot:
             </span>
-            <span className="font-mono text-xs font-black text-ink uppercase">
-              {MEAL_SLOTS.find((s) => s.id === slot)?.label || slot}
+            <span className="md:hidden font-mono text-xs font-black uppercase truncate min-w-0">
+              {slotName}
+            </span>
+            <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
+              Served so far
+            </span>
+            <div className="flex-1 min-w-8 h-1.5 bg-ink/10 overflow-hidden">
+              <div
+                className="h-full bg-sea-500 transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <span className="font-mono text-xs shrink-0">
+              <b>{stats?.claimed ?? "–"}</b>
+              <span className="text-ink-dim">/{stats?.eligible ?? "–"}</span>
             </span>
           </div>
-
-          <button
-            onClick={() => setMuted(!muted)}
-            className="p-2.5 border-2 border-ink bg-paper text-ink hover:bg-white transition shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none cursor-pointer"
-            title="Toggle Sound"
-          >
-            {muted ? (
-              <FaVolumeXmark className="w-4 h-4 text-destructive" />
-            ) : (
-              <FaVolumeHigh className="w-4 h-4 text-sea-500" />
-            )}
-          </button>
-          <button
-            onClick={handleLogout}
-            className="p-2.5 border-2 border-ink bg-red-100 text-red-950 hover:bg-red-200 transition shadow-[2px_2px_0px_0px_var(--color-red-900)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none cursor-pointer"
-            title="Sign Out"
-          >
-            <FaRightFromBracket className="w-4 h-4" />
-          </button>
         </div>
-      </div>
 
-      {/* MOBILE-ONLY: Tabs Switcher (hidden on desktop lg:hidden) */}
-      <div className="lg:hidden grid grid-cols-3 border-2 border-ink bg-surface font-sans text-xs shadow-[4px_4px_0px_0px_var(--color-ink)]">
-        <button
-          onClick={() => setActiveTab("camera")}
-          className={`py-3 font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            activeTab === "camera"
-              ? "bg-abyss-500 text-paper"
-              : "text-ink hover:bg-paper"
-          }`}
-        >
-          <FaQrcode className="w-3.5 h-3.5" />
-          <span>Scanner</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("stats")}
-          className={`py-3 font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition border-x-2 border-ink cursor-pointer ${
-            activeTab === "stats"
-              ? "bg-abyss-500 text-paper"
-              : "text-ink hover:bg-paper"
-          }`}
-        >
-          <FaChartPie className="w-3.5 h-3.5" />
-          <span>Stats</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("search")}
-          className={`py-3 font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            activeTab === "search"
-              ? "bg-abyss-500 text-paper"
-              : "text-ink hover:bg-paper"
-          }`}
-        >
-          <FaMagnifyingGlass className="w-3.5 h-3.5" />
-          <span>Search</span>
-        </button>
-      </div>
-
-      {/* UNIFIED MAIN GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Camera Column: Always visible on desktop; on mobile, hidden when tab !== camera */}
-        <div
-          className={`lg:col-span-7 flex flex-col gap-4 ${activeTab !== "camera" ? "hidden lg:flex" : "flex"}`}
-        >
-          <div className="border-2 border-ink bg-surface p-4 shadow-[6px_6px_0px_0px_var(--color-ink)] space-y-3">
-            <div className="flex items-center justify-between border-b-2 border-ink/15 pb-2.5">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-ink">
-                <FaQrcode className="w-4 h-4 text-abyss-500" />
-                <span>Live Viewfinder Scanner</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={toggleCameraFacing}
-                  className="px-3 py-1 border-2 border-ink bg-paper text-ink font-mono text-xs font-bold flex items-center gap-1.5 shadow-[2px_2px_0px_0px_var(--color-ink)] hover:bg-white active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
-                  title="Switch Camera (Front / Back)"
-                >
-                  <FaCameraRotate className="w-3.5 h-3.5" />
-                  <span>Flip Camera</span>
-                </button>
-                {hasTorch && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          {/* Camera: always mounted (the decoder needs #reader), hidden on mobile when another tab is open */}
+          <div
+            className={`lg:col-span-7 ${activeTab !== "camera" ? "hidden lg:block" : "block"}`}
+          >
+            <Card className="overflow-hidden shadow-[6px_6px_0px_0px_var(--color-ink)]">
+              <div className="flex items-center justify-between gap-2 px-3 sm:px-4 h-12 border-b-2 border-ink/15">
+                <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-ink whitespace-nowrap min-w-0">
+                  <FaQrcode className="w-4 h-4 text-abyss-500 shrink-0" />
+                  <span className="truncate">Live Viewfinder Scanner</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {hasTorch && (
+                    <button
+                      onClick={toggleTorch}
+                      className={`h-8 px-2 font-mono text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-ink/5 ${
+                        torchOn ? "text-gamboge" : "text-ink"
+                      }`}
+                      aria-label="Toggle torch"
+                    >
+                      <FaBolt className="w-3 h-3" />
+                      <span className="hidden sm:inline">
+                        {torchOn ? "Torch ON" : "Torch"}
+                      </span>
+                    </button>
+                  )}
                   <button
-                    onClick={toggleTorch}
-                    className={`px-3 py-1 border-2 border-ink font-mono text-xs font-bold flex items-center gap-1.5 shadow-[2px_2px_0px_0px_var(--color-ink)] hover:bg-white active:translate-x-0.5 active:translate-y-0.5 cursor-pointer ${
-                      torchOn ? "bg-chrome-400 text-ink" : "bg-paper text-ink"
-                    }`}
+                    onClick={toggleCameraFacing}
+                    className="h-8 px-2 text-ink font-mono text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-ink/5"
+                    title="Switch Camera (Front / Back)"
+                    aria-label="Flip camera"
                   >
-                    <FaBolt className="w-3 h-3" />
-                    <span>{torchOn ? "Torch ON" : "Torch"}</span>
+                    <FaCameraRotate className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Flip Camera</span>
                   </button>
-                )}
+                </div>
               </div>
-            </div>
-
-            {/* The single reader element */}
-            <div
-              id="reader"
-              className="w-full bg-paper min-h-80 sm:min-h-105 overflow-hidden border-2 border-ink"
-            />
-
-            {/* Subtle inline helper text */}
-            <div className="py-1 text-center font-mono text-xs text-ink-dim uppercase tracking-wider">
-              {isOffline
-                ? "Offline mode active"
-                : "Align badge QR code inside the frame"}
-            </div>
-          </div>
-        </div>
-
-        {/* Side Column (Stats & Search): On desktop always shown; on mobile shown only when selected */}
-        <div className="lg:col-span-5 flex flex-col gap-6">
-          {/* Stats: visible on desktop, or mobile when activeTab === 'stats' */}
-          <div className={activeTab !== "stats" ? "hidden lg:block" : "block"}>
-            {StatsPanel}
+              <div
+                id="reader"
+                className="w-full bg-ink aspect-square sm:aspect-4/3 overflow-hidden [&_video]:object-cover [&_video]:h-full!"
+              />
+              <div className="h-10 flex items-center justify-center font-mono text-[11px] text-ink-dim uppercase tracking-wider whitespace-nowrap border-t-2 border-ink/15">
+                {isOffline ? "Offline mode active" : "Align badge QR code inside the frame"}
+              </div>
+            </Card>
           </div>
 
-          {/* Manual Search: visible on desktop, or mobile when activeTab === 'search' */}
-          <div className={activeTab !== "search" ? "hidden lg:block" : "block"}>
-            <div className="border-2 border-ink bg-surface p-5 shadow-[4px_4px_0px_0px_var(--color-ink)] space-y-3">
-              <div className="border-b-2 border-ink/15 pb-2.5 flex items-center gap-2 font-mono text-xs font-bold uppercase text-ink">
-                <FaMagnifyingGlass className="w-3.5 h-3.5 text-abyss-500" />
-                <span>Manual Search & Backup Claim</span>
-              </div>
+          <div className="lg:col-span-5 space-y-4 lg:space-y-6">
+            <div className={activeTab !== "stats" ? "hidden lg:block" : "block"}>
+              {StatsPanel}
+            </div>
+            <div className={activeTab !== "search" ? "hidden lg:block" : "block"}>
               {SearchPanel}
             </div>
           </div>
         </div>
       </div>
-    </div>
+
+      {ToastResult}
+      <BottomTabBar tabs={tabs} active={activeTab} onChange={setActiveTab} />
+    </>
   );
 }
