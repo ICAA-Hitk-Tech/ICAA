@@ -4,7 +4,11 @@ import {
   clearAdminSession,
   getAdminSession,
 } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { hit } from "@/lib/ratelimit";
 import crypto from "crypto";
+
+const LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,6 +32,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      req.headers.get("x-real-ip") ??
+      "unknown";
+    const rateLimitKey = `admin-login:${ip}`;
+    const d = await db();
+    const rl = await hit(d, rateLimitKey, LIMIT);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many attempts" }, { status: 429 });
+    }
+
     // Timing-safe comparison
     const keyBuf = Buffer.from(key.trim());
     const masterBuf = Buffer.from(masterKey.trim());
@@ -37,12 +52,14 @@ export async function POST(req: NextRequest) {
       crypto.timingSafeEqual(keyBuf, masterBuf);
 
     if (!isMatch) {
+      await new Promise((r) => setTimeout(r, 600));
       return NextResponse.json(
         { error: "Invalid admin master key" },
         { status: 401 },
       );
     }
 
+    await d.collection("login_attempts").deleteOne({ key: rateLimitKey });
     await createAdminSession();
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
