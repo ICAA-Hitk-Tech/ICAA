@@ -34,9 +34,9 @@ cp .env.example .env.local
 | `MONGODB_URI` | MongoDB connection string (Staging Atlas or Production) | `mongodb+srv://user:pass@cluster.mongodb.net/` |
 | `MONGODB_DB` | Database name | `icaa` |
 | `SITE_URL` | Base website URL (encoded into QR codes) | `http://localhost:3000` (local) or `https://icaa.co.in` |
-| `SCANNER_SLUG` | Secret URL path for the meal scanner app | `vol-k7x2q9` (makes scanner accessible at `/vol-k7x2q9`) |
+| `SCANNER_SLUG` | Secret URL path for the staff app (scanner + admin) | `vol-k7x2q9` (scanner at `/vol-k7x2q9`, admin at `/vol-k7x2q9/admin`) |
 | `AUTH_SECRET` | Secret key for signing session cookies (32+ chars) | `openssl rand -hex 32` |
-| `ADMIN_MASTER_KEY`| Master password to access the Admin Statistics Panel at `/admin` | `supersecretadminpassword123` |
+| `ADMIN_MASTER_KEY`| Master key for the Admin dashboard at `/<SCANNER_SLUG>/admin` | `supersecretadminpassword123` |
 | `DRIVE_FOLDER_ID`| Google Drive folder containing `<PID>.pdf` certificates | `1AbCdEfGhIjKlMnOpQrStUvWxYz` |
 | `GOOGLE_SA_KEY` | Google Service Account JSON key (one line) | `{"type":"service_account",...}` |
 | `SCAN_IGNORE_WINDOW`| Set `1` to test scanning outside official serving times | `0` or `1` |
@@ -75,9 +75,10 @@ npm run create-volunteer rahul mySecurePassword123
 npm run dev
 ```
 Open `http://localhost:3000`:
-- **Meal Scanner**: Navigate to `http://localhost:3000/vol-k7x2q9` (or whatever `SCANNER_SLUG` you set). Sign in with `rahul` and `mySecurePassword123`.
+- **Staff sign-in**: Navigate to `http://localhost:3000/vol-k7x2q9/login` (or whatever `SCANNER_SLUG` you set). The page has two modes:
+  - **Volunteer** — sign in with `rahul` / `mySecurePassword123` → opens the Meal Scanner at `/vol-k7x2q9`.
+  - **Admin** — enter your `ADMIN_MASTER_KEY` → opens the Admin Dashboard at `/vol-k7x2q9/admin`.
 - **Certificates Page**: Open any URL from `out/token_map.csv` (e.g. `http://localhost:3000/certificates/<id>`) to see the attendee certificate page.
-- **Admin Dashboard**: Open `http://localhost:3000/admin` and log in with your `ADMIN_MASTER_KEY`.
 
 ---
 
@@ -101,14 +102,16 @@ Open `http://localhost:3000`:
 ## 5. Admin Panel & Statistics Dashboard
 
 Access the web dashboard directly at:
-👉 **`http://localhost:3000/admin`** (or `https://your-domain.com/admin`)
+👉 **`http://localhost:3000/<SCANNER_SLUG>/admin`** (or `https://your-domain.com/<SCANNER_SLUG>/admin`)
 
-- **Security**: Protected by `ADMIN_MASTER_KEY` defined in `.env.local`.
+- **Security**: Lives under the same secret slug as the scanner (`/admin` on its own is a 404) and is protected by `ADMIN_MASTER_KEY` (rate-limited to 5 attempts per 10 minutes per IP). Sign in from `/<SCANNER_SLUG>/login` → **Admin** tab.
+- **Mobile-first**: Overview / Roster / Activity / Team tabs sit in an app-style bottom bar on phones.
 - **Live Headcount & Stats**: Auto-refreshes every 10 seconds with total registered, served meals vs. eligible per slot, and percentage progress bars.
 - **Certificate Release Button**: 1-click toggle to release or lock certificates in real time.
 - **Volunteer Management**: Add new volunteer accounts directly with a secure password (hashed with `scrypt`).
 - **Live Audit Stream**: Real-time log table showing all successful and denied scan attempts with timestamps and reasons.
-- **Export Claims**: One-click download of the complete `claims.csv` for catering reconciliation.
+- **Meal Roster filters**: Filter by meal slot, participant category (Author, Attendee, Speaker, Volunteer, Organiser — a participant matches if *any* of their PIDs has that category), served/pending status, and name/PID search.
+- **Export Claims**: The download icon in the header exports every slot; the **CSV** button on the Roster tab exports exactly what the current slot + category + status filters show (`/api/admin/export-claims?slot=D1_LUNCH&category=AUT&status=remaining`).
 
 Alternatively, CLI admin commands are also available:
 ```bash
