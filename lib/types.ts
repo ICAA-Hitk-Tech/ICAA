@@ -99,6 +99,9 @@ export interface SearchUserResult {
 export interface RosterEntry {
   userId: string;
   name: string;
+  primaryPid: string;
+  /** Category codes from all of the user's PIDs (primary first), e.g. ["AUT","SPK"] */
+  categories: string[];
   served: boolean;
   claimedAt?: string;
   claimedBy?: string;
