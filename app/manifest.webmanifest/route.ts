@@ -53,7 +53,7 @@ export async function GET() {
         name: "Admin Panel",
         short_name: "Admin",
         description: "Open the conference admin dashboard",
-        url: "/admin",
+        url: `/${slug}/admin`,
         icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }],
       },
     ],
