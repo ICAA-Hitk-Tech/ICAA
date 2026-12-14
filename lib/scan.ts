@@ -19,6 +19,8 @@ export interface ScanDeps {
     userId: string,
     slot: string,
   ): Promise<{ claimedAt: Date; claimedBy: string } | null>;
+  /** Extra gate: admin switched this participant's meal off for the slot. */
+  isBlocked(userId: string, slot: string): Promise<boolean>;
   now(): Date;
   ignoreWindow: boolean;
 }
@@ -39,6 +41,8 @@ export async function processScan(
     return { status: "WRONG_TIME", name: user.name, slot: slotDef.label };
   if (!user.foodSlots.includes(slotDef.id))
     return { status: "NOT_ELIGIBLE", name: user.name };
+  if (await deps.isBlocked(user._id, slotDef.id))
+    return { status: "BLOCKED", name: user.name };
 
   try {
     await deps.insertClaim({

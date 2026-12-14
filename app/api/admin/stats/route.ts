@@ -5,6 +5,7 @@ import { hashPassword } from "@/lib/pin";
 import { parsePid, userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
 import type { RosterEntry } from "@/lib/types";
+import { MEAL_BLOCKS } from "@/lib/mealAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,11 +41,18 @@ export async function GET() {
     if (s._id) slotCounts[s._id] = s.count;
   }
 
-  // 4. Eligible per slot
+  // 4. Meals switched off by admin, per slot
+  const blockedBySlot: Record<string, Set<string>> = {};
+  for (const b of await db.collection(MEAL_BLOCKS).find().toArray()) {
+    (blockedBySlot[b.slot as string] ??= new Set()).add(String(b.userId));
+  }
+
+  // 5. Eligible per slot (registered for the slot and not switched off)
   const eligiblePerSlot: Record<string, number> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
-    eligiblePerSlot[slot] = allUsers.filter((u) =>
-      u.foodSlots?.includes(slot),
+    eligiblePerSlot[slot] = allUsers.filter(
+      (u) =>
+        u.foodSlots?.includes(slot) && !blockedBySlot[slot]?.has(String(u._id)),
     ).length;
   }
 
@@ -134,6 +142,7 @@ export async function GET() {
         primaryPid: u.PIDs?.[0] || "",
         categories: userCategories(u.PIDs),
         served: Boolean(claim),
+        blocked: blockedBySlot[slot]?.has(String(u._id)) ?? false,
         claimedAt: claim?.claimedAt instanceof Date ? claim.claimedAt.toISOString() : claim?.claimedAt ? new Date(claim.claimedAt).toISOString() : undefined,
         claimedBy: claim?.claimedBy,
       };

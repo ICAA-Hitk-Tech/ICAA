@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { db, type UserDoc, type ClaimDoc, type ScanLogDoc } from "@/lib/db";
+import {
+  db,
+  type UserDoc,
+  type ClaimDoc,
+  type ScanLogDoc,
+  type MealBlockDoc,
+} from "@/lib/db";
+import { MEAL_BLOCKS, blockId } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { processScan, type ScanDeps } from "@/lib/scan";
 import { json, requireJson } from "@/lib/http";
@@ -28,6 +35,7 @@ export async function POST(req: Request) {
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
   const scanLog = d.collection<ScanLogDoc>("scan_log");
+  const blocks = d.collection<MealBlockDoc>(MEAL_BLOCKS);
 
   const ignoreWindow = process.env.SCAN_IGNORE_WINDOW === "1";
 
@@ -39,6 +47,11 @@ export async function POST(req: Request) {
     },
     findClaim: (userId, targetSlot) =>
       claims.findOne({ userId, slot: targetSlot }),
+    isBlocked: async (userId, targetSlot) =>
+      (await blocks.countDocuments(
+        { _id: blockId(targetSlot, userId) },
+        { limit: 1 },
+      )) > 0,
     now: () => new Date(),
     ignoreWindow,
   };

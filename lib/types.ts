@@ -54,6 +54,15 @@ export interface ScanLogDoc {
   updatedAt?: Date;
 }
 
+/** One record per participant whose meal is switched OFF for a slot.
+ *  No record = allowed (default ON for everyone registered for the slot). */
+export interface MealBlockDoc {
+  _id: string; // `${slot}:${userId}`
+  userId: string;
+  slot: string;
+  blockedAt: Date;
+}
+
 export interface LoginAttemptDoc {
   key: string;
   windowStart: Date;
@@ -69,6 +78,7 @@ export type ScanStatus =
   | "WRONG_TIME"
   | "INVALID"
   | "BAD_SLOT"
+  | "BLOCKED"
   | "NETWORK";
 
 export interface ScanResult {
@@ -94,6 +104,8 @@ export interface SearchUserResult {
   roles: string;
   foodSlots: string[];
   claimedSlots: string[];
+  /** Slots where admin switched this participant's meal off */
+  blockedSlots?: string[];
 }
 
 export interface RosterEntry {
@@ -103,6 +115,8 @@ export interface RosterEntry {
   /** Category codes from all of the user's PIDs (primary first), e.g. ["AUT","SPK"] */
   categories: string[];
   served: boolean;
+  /** Meal switched off by admin for this slot */
+  blocked?: boolean;
   claimedAt?: string;
   claimedBy?: string;
 }
