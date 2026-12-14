@@ -446,6 +446,8 @@ export default function Scanner({
                 ? `Already served at ${ist(result.at)}${result.by ? ` by @${result.by}` : ""}`
                 : result.status === "NOT_ELIGIBLE"
                   ? "Not eligible for this meal"
+                  : result.status === "BLOCKED"
+                    ? "Meal turned off by admin · Do not serve"
                   : result.status === "WRONG_TIME"
                     ? "Outside serving window"
                     : result.status === "BAD_SLOT"
@@ -557,7 +559,8 @@ export default function Scanner({
         <ul className="divide-y divide-ink/15 lg:max-h-96 lg:overflow-y-auto -mx-3 sm:-mx-4 border-t border-ink/15 empty:border-t-0">
           {searchResults.map((u) => {
             const alreadyClaimed = u.claimedSlots.includes(slot);
-            const eligible = u.foodSlots.includes(slot);
+            const blocked = u.blockedSlots?.includes(slot) ?? false;
+            const eligible = u.foodSlots.includes(slot) && !blocked;
             return (
               <li
                 key={u.id}
@@ -579,14 +582,18 @@ export default function Scanner({
                     className={`flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wider ${
                       alreadyClaimed
                         ? "text-gamboge"
-                        : eligible
+                        : blocked
+                          ? "text-destructive"
+                          : eligible
                           ? "text-grove-600"
                           : "text-destructive"
                     }`}
                   >
                     {alreadyClaimed
                       ? "Already served"
-                      : eligible
+                      : blocked
+                        ? "Meal turned off"
+                        : eligible
                         ? "Eligible"
                         : "Not eligible"}
                   </span>
