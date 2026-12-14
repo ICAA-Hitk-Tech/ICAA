@@ -121,6 +121,24 @@ export interface RosterEntry {
   claimedBy?: string;
 }
 
+/** One row of the admin audit trail (GET /api/admin/logs). */
+export interface AuditLogEntry {
+  _id: string;
+  ts: string;
+  slot: string;
+  volunteer: string;
+  success: boolean;
+  reason?: string;
+  pid?: string;
+  name?: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  nextCursor: string | null;
+  counts: { total: number; ok: number; denied: number };
+}
+
 export interface AdminStatsData {
   totalUsers: number;
   categoryCounts: Record<string, number>;
