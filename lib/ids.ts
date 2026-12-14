@@ -25,3 +25,16 @@ export function parsePid(
 export function newId(): string {
   return randomBytes(16).toString("hex");
 }
+
+/** All distinct category codes a user holds, in PID order (primary first). */
+export function userCategories(
+  pids: string[] | undefined,
+  prefix: string = PID_PREFIX,
+): CategoryCode[] {
+  const out: CategoryCode[] = [];
+  for (const pid of pids ?? []) {
+    const p = parsePid(pid, prefix);
+    if (p && !out.includes(p.cat)) out.push(p.cat);
+  }
+  return out;
+}

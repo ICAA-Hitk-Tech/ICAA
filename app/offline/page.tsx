@@ -33,10 +33,10 @@ export default function OfflinePage() {
           </button>
 
           <Link
-            href="/admin"
+            href="/"
             className="w-full py-2 px-4 bg-paper text-ink font-bold text-xs uppercase tracking-wider border border-ink/40 hover:bg-surface text-center"
           >
-            Go to Admin Dashboard
+            Back to Home
           </Link>
         </div>
       </div>

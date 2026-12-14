@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { db, type UserDoc, type ClaimDoc } from "@/lib/db";
+import { db, type UserDoc, type ClaimDoc, type MealBlockDoc } from "@/lib/db";
+import { MEAL_BLOCKS } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { json } from "@/lib/http";
 import { MEAL_SLOTS } from "@/constants/2027/mealSlots";
@@ -23,7 +24,14 @@ export async function GET(req: NextRequest) {
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
 
-  const eligible = await users.countDocuments({ foodSlots: slot });
+  const blocked = await d
+    .collection<MealBlockDoc>(MEAL_BLOCKS)
+    .countDocuments({ slot });
+  // Switched-off participants are not expected at the counter
+  const eligible = Math.max(
+    0,
+    (await users.countDocuments({ foodSlots: slot })) - blocked,
+  );
   const claimed = await claims.countDocuments({ slot });
   const remaining = Math.max(0, eligible - claimed);
 

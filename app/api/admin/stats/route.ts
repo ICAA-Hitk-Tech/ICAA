@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { hashPassword } from "@/lib/pin";
-import { parsePid } from "@/lib/ids";
+import { parsePid, userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
+import type { RosterEntry } from "@/lib/types";
+import { MEAL_BLOCKS } from "@/lib/mealAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +19,10 @@ export async function GET() {
   const db = await getDb();
 
   // 1. Participant count
-  const allUsers = await db.collection("users").find({}).toArray();
+  const allUsers = await db
+    .collection("users")
+    .find({}, { projection: { name: 1, PIDs: 1, foodSlots: 1 } })
+    .toArray();
   const totalUsers = allUsers.length;
 
   // 2. Headcount per category (derived from primary PID prefix/category)
@@ -39,11 +44,18 @@ export async function GET() {
     if (s._id) slotCounts[s._id] = s.count;
   }
 
-  // 4. Eligible per slot
+  // 4. Meals switched off by admin, per slot
+  const blockedBySlot: Record<string, Set<string>> = {};
+  for (const b of await db.collection(MEAL_BLOCKS).find().toArray()) {
+    (blockedBySlot[b.slot as string] ??= new Set()).add(String(b.userId));
+  }
+
+  // 5. Eligible per slot (registered for the slot and not switched off)
   const eligiblePerSlot: Record<string, number> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
-    eligiblePerSlot[slot] = allUsers.filter((u) =>
-      u.foodSlots?.includes(slot),
+    eligiblePerSlot[slot] = allUsers.filter(
+      (u) =>
+        u.foodSlots?.includes(slot) && !blockedBySlot[slot]?.has(String(u._id)),
     ).length;
   }
 
@@ -54,50 +66,6 @@ export async function GET() {
   const certificatesReleased = Boolean(settingsDoc?.certificatesReleased);
   const activeMealSlot = settingsDoc?.activeMealSlot || "D1_LUNCH";
 
-  // 6. Recent Scan Logs (latest 10, enrich with user name)
-  const rawLogs = await db
-    .collection("scan_log")
-    .find()
-    .sort({ claimedAt: -1, at: -1, ts: -1 })
-    .limit(10)
-    .toArray();
-
-  // Build a quick lookup of user names
-  const userMap = new Map<string, string>();
-  for (const u of allUsers) {
-    userMap.set(String(u._id), u.name);
-  }
-
-  const recentLogs = rawLogs.map((log: Record<string, unknown>) => {
-    const logTime = log.claimedAt;
-    const isOk = log.status === "OK";
-    const userId = typeof log.userId === "string" ? log.userId : undefined;
-    const rawIdPrefix = typeof log.rawIdPrefix === "string" ? log.rawIdPrefix : undefined;
-    const logName = typeof log.name === "string" ? log.name : undefined;
-    const userName =
-      logName ||
-      (userId ? userMap.get(userId) : null) ||
-      rawIdPrefix ||
-      null;
-
-    return {
-      _id: (log._id as { toString?: () => string })?.toString?.() || Math.random().toString(),
-      action: "scan",
-      slot: typeof log.slot === "string" ? log.slot : "—",
-      volunteer: typeof log.volunteer === "string" ? log.volunteer : "unknown",
-      success: isOk,
-      reason: typeof log.status === "string" ? log.status : isOk ? "SUCCESS" : "DENIED",
-      pid: userId || rawIdPrefix || "",
-      name: userName || "—",
-      ts:
-        logTime instanceof Date
-          ? logTime.toISOString()
-          : typeof logTime === "string" || typeof logTime === "number"
-            ? new Date(logTime).toISOString()
-            : new Date().toISOString(),
-    };
-  });
-
   // 7. Volunteers list
   const volunteers = await db
     .collection("volunteers")
@@ -106,7 +74,10 @@ export async function GET() {
     .toArray();
 
   // 8. Per-slot roster: eligible participants + their claim status
-  const allClaims = await db.collection("meal_claims").find().toArray();
+  const allClaims = await db
+    .collection("meal_claims")
+    .find({}, { projection: { userId: 1, slot: 1, claimedAt: 1, claimedBy: 1, volunteer: 1 } })
+    .toArray();
   // Build set of claimed userId per slot
   const claimsBySlot: Record<string, Map<string, { claimedAt: Date; claimedBy: string }>> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
@@ -122,7 +93,7 @@ export async function GET() {
     }
   }
 
-  const roster: Record<string, { userId: string; name: string; served: boolean; claimedAt?: string; claimedBy?: string }[]> = {};
+  const roster: Record<string, RosterEntry[]> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
     const eligible = allUsers.filter((u) => (u.foodSlots ?? []).includes(slot));
     roster[slot] = eligible.map((u) => {
@@ -130,7 +101,10 @@ export async function GET() {
       return {
         userId: String(u._id),
         name: u.name,
+        primaryPid: u.PIDs?.[0] || "",
+        categories: userCategories(u.PIDs),
         served: Boolean(claim),
+        blocked: blockedBySlot[slot]?.has(String(u._id)) ?? false,
         claimedAt: claim?.claimedAt instanceof Date ? claim.claimedAt.toISOString() : claim?.claimedAt ? new Date(claim.claimedAt).toISOString() : undefined,
         claimedBy: claim?.claimedBy,
       };
@@ -144,7 +118,6 @@ export async function GET() {
     eligiblePerSlot,
     certificatesReleased,
     activeMealSlot,
-    recentLogs,
     volunteers,
     roster,
   });

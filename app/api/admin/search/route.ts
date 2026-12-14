@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { db, type UserDoc, type ClaimDoc } from "@/lib/db";
+import { db, type UserDoc, type ClaimDoc, type MealBlockDoc } from "@/lib/db";
+import { MEAL_BLOCKS } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { json } from "@/lib/http";
 import { parsePid } from "@/lib/ids";
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
   const d = await db();
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
+  const blocks = d.collection<MealBlockDoc>(MEAL_BLOCKS);
 
   const rx = new RegExp(esc(q), "i");
   const matchedUsers = await users
@@ -33,6 +35,9 @@ export async function GET(req: NextRequest) {
     matchedUsers.map(async (u) => {
       const userClaims = await claims.find({ userId: u._id }).toArray();
       const claimedSlots = userClaims.map((c) => c.slot);
+      const blockedSlots = (
+        await blocks.find({ userId: u._id }, { projection: { slot: 1 } }).toArray()
+      ).map((b) => b.slot);
       const roles = [
         ...new Set(
           u.PIDs.map((pid) => parsePid(pid, PID_PREFIX))
@@ -48,6 +53,7 @@ export async function GET(req: NextRequest) {
         roles,
         foodSlots: u.foodSlots,
         claimedSlots,
+        blockedSlots,
       };
     }),
   );

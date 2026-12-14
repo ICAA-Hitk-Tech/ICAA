@@ -54,6 +54,15 @@ export interface ScanLogDoc {
   updatedAt?: Date;
 }
 
+/** One record per participant whose meal is switched OFF for a slot.
+ *  No record = allowed (default ON for everyone registered for the slot). */
+export interface MealBlockDoc {
+  _id: string; // `${slot}:${userId}`
+  userId: string;
+  slot: string;
+  blockedAt: Date;
+}
+
 export interface LoginAttemptDoc {
   key: string;
   windowStart: Date;
@@ -69,6 +78,7 @@ export type ScanStatus =
   | "WRONG_TIME"
   | "INVALID"
   | "BAD_SLOT"
+  | "BLOCKED"
   | "NETWORK";
 
 export interface ScanResult {
@@ -94,14 +104,39 @@ export interface SearchUserResult {
   roles: string;
   foodSlots: string[];
   claimedSlots: string[];
+  /** Slots where admin switched this participant's meal off */
+  blockedSlots?: string[];
 }
 
 export interface RosterEntry {
   userId: string;
   name: string;
+  primaryPid: string;
+  /** Category codes from all of the user's PIDs (primary first), e.g. ["AUT","SPK"] */
+  categories: string[];
   served: boolean;
+  /** Meal switched off by admin for this slot */
+  blocked?: boolean;
   claimedAt?: string;
   claimedBy?: string;
+}
+
+/** One row of the admin audit trail (GET /api/admin/logs). */
+export interface AuditLogEntry {
+  _id: string;
+  ts: string;
+  slot: string;
+  volunteer: string;
+  success: boolean;
+  reason?: string;
+  pid?: string;
+  name?: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  nextCursor: string | null;
+  counts: { total: number; ok: number; denied: number };
 }
 
 export interface AdminStatsData {
@@ -111,17 +146,6 @@ export interface AdminStatsData {
   eligiblePerSlot: Record<string, number>;
   certificatesReleased: boolean;
   activeMealSlot: string;
-  recentLogs: Array<{
-    _id: string;
-    action: string;
-    slot: string;
-    volunteer: string;
-    success: boolean;
-    reason?: string;
-    pid?: string;
-    name?: string;
-    ts: string;
-  }>;
   volunteers: Array<{
     _id: string;
     name: string;

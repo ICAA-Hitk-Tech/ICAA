@@ -9,6 +9,7 @@ export type {
   SettingsDoc,
   ScanLogDoc,
   LoginAttemptDoc,
+  MealBlockDoc,
 } from "@/lib/types";
 
 // ─── Mongoose connection (singleton, HMR-safe) ────────────────────────────
