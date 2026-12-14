@@ -146,17 +146,6 @@ export interface AdminStatsData {
   eligiblePerSlot: Record<string, number>;
   certificatesReleased: boolean;
   activeMealSlot: string;
-  recentLogs: Array<{
-    _id: string;
-    action: string;
-    slot: string;
-    volunteer: string;
-    success: boolean;
-    reason?: string;
-    pid?: string;
-    name?: string;
-    ts: string;
-  }>;
   volunteers: Array<{
     _id: string;
     name: string;

@@ -19,7 +19,10 @@ export async function GET() {
   const db = await getDb();
 
   // 1. Participant count
-  const allUsers = await db.collection("users").find({}).toArray();
+  const allUsers = await db
+    .collection("users")
+    .find({}, { projection: { name: 1, PIDs: 1, foodSlots: 1 } })
+    .toArray();
   const totalUsers = allUsers.length;
 
   // 2. Headcount per category (derived from primary PID prefix/category)
@@ -63,50 +66,6 @@ export async function GET() {
   const certificatesReleased = Boolean(settingsDoc?.certificatesReleased);
   const activeMealSlot = settingsDoc?.activeMealSlot || "D1_LUNCH";
 
-  // 6. Recent Scan Logs (latest 10, enrich with user name)
-  const rawLogs = await db
-    .collection("scan_log")
-    .find()
-    .sort({ claimedAt: -1, at: -1, ts: -1 })
-    .limit(10)
-    .toArray();
-
-  // Build a quick lookup of user names
-  const userMap = new Map<string, string>();
-  for (const u of allUsers) {
-    userMap.set(String(u._id), u.name);
-  }
-
-  const recentLogs = rawLogs.map((log: Record<string, unknown>) => {
-    const logTime = log.claimedAt;
-    const isOk = log.status === "OK";
-    const userId = typeof log.userId === "string" ? log.userId : undefined;
-    const rawIdPrefix = typeof log.rawIdPrefix === "string" ? log.rawIdPrefix : undefined;
-    const logName = typeof log.name === "string" ? log.name : undefined;
-    const userName =
-      logName ||
-      (userId ? userMap.get(userId) : null) ||
-      rawIdPrefix ||
-      null;
-
-    return {
-      _id: (log._id as { toString?: () => string })?.toString?.() || Math.random().toString(),
-      action: "scan",
-      slot: typeof log.slot === "string" ? log.slot : "—",
-      volunteer: typeof log.volunteer === "string" ? log.volunteer : "unknown",
-      success: isOk,
-      reason: typeof log.status === "string" ? log.status : isOk ? "SUCCESS" : "DENIED",
-      pid: userId || rawIdPrefix || "",
-      name: userName || "—",
-      ts:
-        logTime instanceof Date
-          ? logTime.toISOString()
-          : typeof logTime === "string" || typeof logTime === "number"
-            ? new Date(logTime).toISOString()
-            : new Date().toISOString(),
-    };
-  });
-
   // 7. Volunteers list
   const volunteers = await db
     .collection("volunteers")
@@ -115,7 +74,10 @@ export async function GET() {
     .toArray();
 
   // 8. Per-slot roster: eligible participants + their claim status
-  const allClaims = await db.collection("meal_claims").find().toArray();
+  const allClaims = await db
+    .collection("meal_claims")
+    .find({}, { projection: { userId: 1, slot: 1, claimedAt: 1, claimedBy: 1, volunteer: 1 } })
+    .toArray();
   // Build set of claimed userId per slot
   const claimsBySlot: Record<string, Map<string, { claimedAt: Date; claimedBy: string }>> = {};
   for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
@@ -156,7 +118,6 @@ export async function GET() {
     eligiblePerSlot,
     certificatesReleased,
     activeMealSlot,
-    recentLogs,
     volunteers,
     roster,
   });

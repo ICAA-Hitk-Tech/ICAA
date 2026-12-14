@@ -12,34 +12,26 @@ import {
   FaLockOpen,
   FaArrowRight,
   FaDownload,
-  FaRotateRight,
   FaRightFromBracket,
   FaMagnifyingGlass,
+  FaToggleOn,
 } from "react-icons/fa6";
 import type { AdminStatsData as StatsData } from "@/lib/types";
-import { MEAL_SLOTS, SLOT_IDS } from "@/constants/2027/mealSlots";
+import { SLOT_IDS } from "@/constants/2027/mealSlots";
 import { CATEGORIES } from "@/constants/2027/categories";
 import { BottomTabBar, type TabDef } from "../_components/StaffUI";
+import MealAccess from "./MealAccess";
+import AuditLog from "./AuditLog";
+import { slotLabel, time } from "./format";
+import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
 
 /* Mobile: one section per bottom tab (Overview / Roster / Activity / Team).
  * Desktop (lg+): KPIs + slot progress always visible, and the tabbed card
  * below switches between Audit Trail / Meal Roster / Volunteers. */
-type AdminTab = "overview" | "roster" | "activity" | "volunteers";
+type AdminTab = "overview" | "roster" | "access" | "activity" | "volunteers";
 type StatusFilter = "all" | "served" | "remaining";
 
 const CATEGORY_CODES = Object.keys(CATEGORIES) as (keyof typeof CATEGORIES)[];
-
-const SLOT_LABELS: Record<string, string> = {
-  D1_LUNCH: "Day 1 · Lunch",
-  D2_LUNCH: "Day 2 · Lunch",
-  D2_DINNER: "Day 2 · Banquet Dinner",
-  D3_LUNCH: "Day 3 · Lunch",
-};
-const slotLabel = (id: string) =>
-  SLOT_LABELS[id] ?? MEAL_SLOTS.find((s) => s.id === id)?.label ?? id;
-/** "D2_DINNER" -> "D2 Dinner" (fits in one line on phones) */
-const slotShort = (id: string) =>
-  id.replace(/_(\w)(\w*)/, (_m, a: string, b: string) => ` ${a}${b.toLowerCase()}`);
 
 // Progress bar colour per slot (design system colours)
 const SLOT_COLORS: Record<string, string> = {
@@ -49,27 +41,10 @@ const SLOT_COLORS: Record<string, string> = {
   D3_LUNCH: "bg-gamboge",
 };
 
-const REASON_LABELS: Record<string, string> = {
-  ALREADY_CLAIMED: "DUPLICATE",
-  NOT_ELIGIBLE: "NOT ELIGIBLE",
-  WRONG_TIME: "WRONG TIME",
-  BAD_SLOT: "BAD SLOT",
-};
-
-const time = (iso?: string) =>
-  iso
-    ? new Date(iso).toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: "Asia/Kolkata",
-      })
-    : "—";
 
 export default function AdminDashboard({ slug }: { slug: string }) {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<AdminTab>("overview");
 
   // Roster filters
@@ -101,7 +76,6 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   const loginUrl = `/${slug}/login?as=admin`;
 
   const fetchStats = useCallback(async () => {
-    setRefreshing(true);
     try {
       const res = await fetch("/api/admin/stats", { cache: "no-store" });
       if (res.status === 401) {
@@ -114,8 +88,6 @@ export default function AdminDashboard({ slug }: { slug: string }) {
       setError(null);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load data");
-    } finally {
-      setRefreshing(false);
     }
   }, [loginUrl]);
 
@@ -282,19 +254,19 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   const mobileTabs: TabDef<AdminTab>[] = [
     { id: "overview", label: "Overview", icon: FaChartPie },
     { id: "roster", label: "Roster", icon: FaListCheck },
+    { id: "access", label: "Access", icon: FaToggleOn },
     { id: "activity", label: "Activity", icon: FaClockRotateLeft },
     { id: "volunteers", label: "Team", icon: FaUsers },
   ];
   const desktopTabs: TabDef<AdminTab>[] = [
     { id: "activity", label: "Audit Trail", icon: FaClockRotateLeft },
     { id: "roster", label: "Meal Roster", icon: FaListCheck },
+    { id: "access", label: "Meal Access", icon: FaToggleOn },
     { id: "volunteers", label: "Volunteers", icon: FaUsers },
   ];
   // On desktop "overview" is always on screen, so the card shows the audit trail
   const cardTab: AdminTab = tab === "overview" ? "activity" : tab;
 
-  const tableWrap = "overflow-x-auto border-2 border-ink bg-paper";
-  const thead = "bg-surface border-b-2 border-ink text-ink font-bold";
 
   return (
     <>
@@ -614,88 +586,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
 
           <div className="p-4 sm:p-6">
             {/* ── AUDIT TRAIL ── */}
-            {cardTab === "activity" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-serif text-xl font-bold text-ink">
-                      Recent Scan Audit Trail
-                    </h3>
-                    <p className="font-mono text-xs text-ink/70 mt-1">
-                      Live stream of meal redemption attempts (latest{" "}
-                      {stats.recentLogs.length}).
-                    </p>
-                  </div>
-                  <button
-                    onClick={fetchStats}
-                    className="shrink-0 inline-flex items-center gap-1.5 font-mono font-bold text-xs uppercase tracking-wider whitespace-nowrap underline underline-offset-4 decoration-2 cursor-pointer text-ink hover:text-sea-700"
-                  >
-                    <FaRotateRight
-                      className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`}
-                    />
-                    Refresh
-                  </button>
-                </div>
-
-                <div className={tableWrap}>
-                  <table className="w-full text-left font-mono text-xs">
-                    <thead className={thead}>
-                      <tr className="whitespace-nowrap">
-                        <th className="p-2.5">Time</th>
-                        <th className="p-2.5">Status</th>
-                        <th className="p-2.5">Participant</th>
-                        <th className="p-2.5">Slot</th>
-                        <th className="p-2.5 hidden md:table-cell">Volunteer</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ink/20">
-                      {stats.recentLogs.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            className="p-6 text-center text-ink/60 italic"
-                          >
-                            No scans recorded yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        stats.recentLogs.map((log) => (
-                          <tr
-                            key={log._id}
-                            className="hover:bg-surface/50 whitespace-nowrap"
-                          >
-                            <td className="p-2.5 text-ink/70">{time(log.ts)}</td>
-                            <td className="p-2.5">
-                              {log.success ? (
-                                <span className="text-sea-700 font-bold">✓ Served</span>
-                              ) : (
-                                <span className="text-red-700 font-bold capitalize">
-                                  ✕{" "}
-                                  {(REASON_LABELS[log.reason ?? ""] ??
-                                    log.reason ??
-                                    "denied").toLowerCase()}
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-2.5 font-bold text-ink max-w-0 w-full truncate">
-                              {log.name || log.pid || "—"}
-                            </td>
-                            <td className="p-2.5 text-ink/80">
-                              {log.slot && log.slot !== "—"
-                                ? slotShort(log.slot)
-                                : "—"}
-                            </td>
-                            <td className="p-2.5 text-ink/60 hidden md:table-cell">
-                              @{log.volunteer}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+            {cardTab === "activity" && <AuditLog />}
 
             {/* ── MEAL ROSTER ── */}
             {cardTab === "roster" && (
@@ -784,14 +675,18 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                     <b className="text-ink">○ {remainingCount}</b>{" "}
                     <span className="text-ink/60">remaining</span>
                   </span>
-                  <span className="whitespace-nowrap text-ink/60">
-                    {rosterList.length} shown
-                  </span>
                 </div>
 
-                <div className={tableWrap}>
+                <ScrollArea
+                  footer={
+                    <>
+                      Showing <b className="text-ink">{rosterList.length}</b>{" "}
+                      participant{rosterList.length === 1 ? "" : "s"}
+                    </>
+                  }
+                >
                   <table className="w-full text-left font-mono text-xs">
-                    <thead className={thead}>
+                    <thead className={STICKY_HEAD}>
                       <tr className="whitespace-nowrap">
                         <th className="p-2.5 w-8">#</th>
                         <th className="p-2.5">Name</th>
@@ -845,6 +740,8 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                             <td className="p-2.5">
                               {p.served ? (
                                 <span className="text-sea-700 font-bold">✓ Served</span>
+                              ) : p.blocked ? (
+                                <span className="text-red-700 font-bold">✕ Off</span>
                               ) : (
                                 <span className="text-ink/60">○ <span className="sm:hidden">Left</span><span className="hidden sm:inline">Remaining</span></span>
                               )}
@@ -860,8 +757,16 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                       )}
                     </tbody>
                   </table>
-                </div>
+                </ScrollArea>
               </div>
+            )}
+
+            {/* ── MEAL ACCESS ── */}
+            {cardTab === "access" && (
+              <MealAccess
+                activeSlot={stats.activeMealSlot}
+                onChanged={fetchStats}
+              />
             )}
 
             {/* ── VOLUNTEERS ── */}
@@ -937,21 +842,37 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                   <h4 className="font-mono text-xs font-bold uppercase text-ink/80 mb-3">
                     Existing Volunteers ({stats.volunteers.length})
                   </h4>
-                  <div className="space-y-2">
-                    {stats.volunteers.map((v) => (
-                      <div
-                        key={v._id}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5 bg-paper border-2 border-ink shadow-[2px_2px_0px_0px_var(--color-ink)] font-mono text-xs whitespace-nowrap"
-                      >
-                        <span className="font-bold text-ink truncate">
-                          👤 {v.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] uppercase bg-surface px-2 py-0.5 border border-ink/40 text-ink/60">
-                          {v.role}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <ScrollArea
+                    size="sm"
+                    footer={
+                      <>
+                        <b className="text-ink">{stats.volunteers.length}</b>{" "}
+                        volunteer{stats.volunteers.length === 1 ? "" : "s"}
+                      </>
+                    }
+                  >
+                    {stats.volunteers.length === 0 ? (
+                      <p className="p-6 text-center font-mono text-xs text-ink/60 italic">
+                        No volunteers yet.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-ink/20">
+                        {stats.volunteers.map((v) => (
+                          <li
+                            key={v._id}
+                            className="flex items-center justify-between gap-3 px-3 py-2.5 font-mono text-xs whitespace-nowrap"
+                          >
+                            <span className="font-bold text-ink truncate">
+                              @{v.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] uppercase tracking-wider text-ink/50">
+                              {v.role}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </ScrollArea>
                 </div>
               </div>
             )}
