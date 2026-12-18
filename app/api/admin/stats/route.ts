@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { hashPassword } from "@/lib/pin";
-import { parsePid, userCategories } from "@/lib/ids";
+import { newId, parsePid, userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
 import type { RosterEntry } from "@/lib/types";
-import { MEAL_BLOCKS } from "@/lib/mealAccess";
+import {
+  ATTENDANCE,
+  DAY_IDS,
+  daySlots,
+  offForSlot,
+  type SlotOff,
+} from "@/lib/mealAccess";
+import { SLOT_IDS } from "@/constants/2027/mealSlots";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,36 +51,46 @@ export async function GET() {
     if (s._id) slotCounts[s._id] = s.count;
   }
 
-  // 4. Meals switched off by admin, per slot
-  const blockedBySlot: Record<string, Set<string>> = {};
-  for (const b of await db.collection(MEAL_BLOCKS).find().toArray()) {
-    (blockedBySlot[b.slot as string] ??= new Set()).add(String(b.userId));
-  }
+  // 4. Who is off per slot: switched off by hand, or awaiting attendance
+  const offBySlot: Record<string, SlotOff> = Object.fromEntries(
+    await Promise.all(
+      SLOT_IDS.map(async (slot) => [slot, await offForSlot(db, slot)] as const),
+    ),
+  );
+  const isOff = (slot: string, id: string) =>
+    offBySlot[slot].blocked.has(id) || offBySlot[slot].absent.has(id);
 
-  // 5. Eligible per slot (registered for the slot and not switched off)
-  const eligiblePerSlot: Record<string, number> = {};
-  for (const slot of ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"]) {
-    eligiblePerSlot[slot] = allUsers.filter(
-      (u) =>
-        u.foodSlots?.includes(slot) && !blockedBySlot[slot]?.has(String(u._id)),
-    ).length;
-  }
-
-  // 5. Settings (certificate release status & active meal slot)
+  // 6. Settings (certificate release status & active meal slot)
   const settingsDoc = await db
-    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string }>("settings")
+    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string; attendanceCategory?: string | null }>("settings")
     .findOne({ _id: "flags" });
   const certificatesReleased = Boolean(settingsDoc?.certificatesReleased);
   const activeMealSlot = settingsDoc?.activeMealSlot || "D1_LUNCH";
 
-  // 7. Volunteers list
+  // 7. Attendance gate summary per day
+  const gateCategory = offBySlot[SLOT_IDS[0]].category;
+  const attendanceDays: Record<string, { expected: number; present: number }> = {};
+  if (gateCategory) {
+    const marks = await db
+      .collection(ATTENDANCE)
+      .find({}, { projection: { day: 1, userId: 1 } })
+      .toArray();
+    for (const day of DAY_IDS) {
+      // Count only people currently in the category (the gate may have changed)
+      const expected = new Set(daySlots(day).flatMap((s) => [...offBySlot[s].gated]));
+      const present = marks.filter((m) => m.day === day && expected.has(m.userId)).length;
+      attendanceDays[day] = { expected: expected.size, present };
+    }
+  }
+
+  // 8. Volunteers list
   const volunteers = await db
     .collection("volunteers")
     .find({}, { projection: { passwordHash: 0 } })
     .sort({ name: 1 })
     .toArray();
 
-  // 8. Per-slot roster: eligible participants + their claim status
+  // 9. Per-slot roster: eligible participants + their claim status
   const allClaims = await db
     .collection("meal_claims")
     .find({}, { projection: { userId: 1, slot: 1, claimedAt: 1, claimedBy: 1, volunteer: 1 } })
@@ -104,14 +121,31 @@ export async function GET() {
         primaryPid: u.PIDs?.[0] || "",
         categories: userCategories(u.PIDs),
         served: Boolean(claim),
-        blocked: blockedBySlot[slot]?.has(String(u._id)) ?? false,
+        blocked: offBySlot[slot].blocked.has(String(u._id)),
+        absent: offBySlot[slot].absent.has(String(u._id)),
         claimedAt: claim?.claimedAt instanceof Date ? claim.claimedAt.toISOString() : claim?.claimedAt ? new Date(claim.claimedAt).toISOString() : undefined,
         claimedBy: claim?.claimedBy,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // 10. Eligible per slot: registered, minus those switched off who were
+  //     not already served (so served never exceeds eligible)
+  const eligiblePerSlot: Record<string, number> = {};
+  for (const slot of SLOT_IDS) {
+    eligiblePerSlot[slot] = roster[slot].filter(
+      (r) => r.served || !isOff(slot, r.userId),
+    ).length;
+  }
+
   return NextResponse.json({
+    attendance: gateCategory
+      ? {
+          category: gateCategory,
+          role: CATEGORIES[gateCategory].role,
+          days: attendanceDays,
+        }
+      : null,
     totalUsers,
     categoryCounts,
     slotCounts,
@@ -131,7 +165,10 @@ export async function POST(req: NextRequest) {
   }
 
   const db = await getDb();
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
 
   if (body.action === "toggle-certificates") {
     const currentState = Boolean(body.released);
@@ -161,6 +198,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, activeMealSlot: slot });
   }
 
+  if (body.action === "set-attendance-category") {
+    const { category } = body;
+    if (category !== null && !(typeof category === "string" && category in CATEGORIES)) {
+      return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+    }
+    await db
+      .collection<{ _id: string; attendanceCategory?: string | null; updatedAt?: Date }>("settings")
+      .updateOne(
+        { _id: "flags" },
+        { $set: { attendanceCategory: category, updatedAt: new Date() } },
+        { upsert: true },
+      );
+    return NextResponse.json({ ok: true, attendanceCategory: category });
+  }
+
   if (body.action === "create-volunteer") {
     const { name, password } = body;
     if (!name || typeof name !== "string" || name.trim().length < 2) {
@@ -188,7 +240,8 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordHash = hashPassword(password);
-    await db.collection("volunteers").insertOne({
+    await db.collection<{ _id: string; name: string; passwordHash: string; role: string; active: boolean; createdAt: Date }>("volunteers").insertOne({
+      _id: newId(), // same string ids as scripts/create-volunteer.ts
       name: cleanName,
       passwordHash,
       role: "volunteer",

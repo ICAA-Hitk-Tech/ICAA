@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/auth";
 import AdminDashboard from "./AdminDashboard";
+import { ToastProvider } from "./Toasts";
+import { ConfirmProvider } from "./Confirm";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +21,11 @@ export default async function AdminPage({
   if (!(await getAdminSession())) {
     redirect(`/${scannerSlug}/login?as=admin`);
   }
-  return <AdminDashboard slug={scannerSlug} />;
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <AdminDashboard slug={scannerSlug} />
+      </ConfirmProvider>
+    </ToastProvider>
+  );
 }

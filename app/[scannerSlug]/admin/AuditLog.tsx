@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FaMagnifyingGlass, FaRotateRight } from "react-icons/fa6";
 import { SLOT_IDS } from "@/constants/2027/mealSlots";
 import type { AuditLogEntry, AuditLogPage } from "@/lib/types";
-import { REASON_LABELS, day, slotLabel, slotShort, time } from "./format";
+import { REASON_LABELS, day, dayLabel, slotLabel, slotShort, time } from "./format";
+import Dropdown from "./Dropdown";
 import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
 
-type Result = "all" | "ok" | "denied";
+type Result = "all" | "ok" | "denied" | "attendance";
 
 const POLL_MS = 10_000;
 
@@ -121,7 +122,13 @@ export default function AuditLog() {
 
 
   const shown =
-    result === "ok" ? counts?.ok : result === "denied" ? counts?.denied : counts?.total;
+    result === "ok"
+      ? counts?.ok
+      : result === "denied"
+        ? counts?.denied
+        : result === "attendance"
+          ? counts?.attendance
+          : counts?.total;
 
   // Insert a date line whenever the day changes (lists span the 3 conference days)
   let lastDay = "";
@@ -136,19 +143,16 @@ export default function AuditLog() {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:shrink-0">
-          <select
+          <Dropdown
+            label="Meal slot"
             value={slot}
-            onChange={(e) => setSlot(e.target.value)}
-            className="w-full sm:w-auto h-10 px-2 bg-paper border-2 border-ink font-mono text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sea-500"
-            aria-label="Meal slot"
-          >
-            <option value="">All meals</option>
-            {SLOT_IDS.map((s) => (
-              <option key={s} value={s}>
-                {slotLabel(s)}
-              </option>
-            ))}
-          </select>
+            onChange={setSlot}
+            className="w-full sm:w-48 shrink-0"
+            options={[
+              { value: "", label: "All meals" },
+              ...SLOT_IDS.map((s) => ({ value: s, label: slotLabel(s) })),
+            ]}
+          />
           <div className="relative w-full sm:flex-1 lg:flex-none lg:w-64 min-w-0">
             <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-ink/40 pointer-events-none" />
             <input
@@ -173,6 +177,12 @@ export default function AuditLog() {
             <b className="text-red-700">{counts?.denied ?? "–"}</b>{" "}
             <span className="text-ink/60">denied</span>
           </span>
+          {!!counts?.present && (
+            <span>
+              <b className="text-ink">{counts.present}</b>{" "}
+              <span className="text-ink/60">present</span>
+            </span>
+          )}
           <span className="text-ink/60">{counts?.total ?? "–"} scans</span>
           <button
             onClick={() => setNonce((n) => n + 1)}
@@ -183,7 +193,7 @@ export default function AuditLog() {
           </button>
         </div>
         <div className="flex items-center gap-4 whitespace-nowrap">
-          {(["all", "ok", "denied"] as const).map((r) => (
+          {(["all", "ok", "denied", "attendance"] as const).map((r) => (
             <button
               key={r}
               onClick={() => setResult(r)}
@@ -193,7 +203,13 @@ export default function AuditLog() {
                   : "text-ink/50 hover:text-ink"
               }`}
             >
-              {r === "all" ? "All" : r === "ok" ? "Served" : "Denied"}
+              {r === "all"
+                ? "All"
+                : r === "ok"
+                  ? "Served"
+                  : r === "denied"
+                    ? "Denied"
+                    : "Attendance"}
             </button>
           ))}
         </div>
@@ -261,7 +277,11 @@ export default function AuditLog() {
                     <td className="p-2.5 text-ink/70">{time(log.ts)}</td>
                     <td className="p-2.5">
                       {log.success ? (
-                        <span className="text-sea-700 font-bold">✓ Served</span>
+                        <span className="text-sea-700 font-bold">
+                          ✓ {log.kind === "attendance" ? "Present" : "Served"}
+                        </span>
+                      ) : log.reason === "ALREADY_PRESENT" ? (
+                        <span className="text-ink/60 font-bold">○ Already present</span>
                       ) : (
                         <span className="text-red-700 font-bold capitalize">
                           ✕{" "}
@@ -277,7 +297,11 @@ export default function AuditLog() {
                       {log.name || log.pid || "—"}
                     </td>
                     <td className="p-2.5 text-ink/80">
-                      {log.slot && log.slot !== "—" ? slotShort(log.slot) : "—"}
+                      {log.kind === "attendance"
+                        ? `${dayLabel(log.slot)} · Att.`
+                        : log.slot && log.slot !== "—"
+                          ? slotShort(log.slot)
+                          : "—"}
                     </td>
                     <td className="p-2.5 text-ink/60 hidden md:table-cell">
                       @{log.volunteer}

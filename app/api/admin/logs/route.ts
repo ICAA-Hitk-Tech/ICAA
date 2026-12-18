@@ -4,6 +4,7 @@ import { getAdminSession } from "@/lib/auth";
 import { db, type UserDoc, type ScanLogDoc } from "@/lib/db";
 import { json } from "@/lib/http";
 import { SLOT_IDS } from "@/constants/2027/mealSlots";
+import { DAY_IDS } from "@/lib/mealAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ async function logsCollection() {
 /**
  * GET /api/admin/logs
  *   ?slot=D1_LUNCH          optional, one meal slot
- *   &result=all|ok|denied   optional
+ *   &result=all|ok|denied|attendance   optional
  *   &q=anita                optional, participant name or PID
  *   &before=<ts>_<id>       next page (older), cursor from previous response
  *   &after=<iso ts>         only entries newer than this (live polling)
@@ -57,6 +58,7 @@ export async function GET(req: NextRequest) {
   // Base filter (slot + search) — used for counts as well as the list
   const base: Filter<LogDoc> = {};
   if (slot && (SLOT_IDS as readonly string[]).includes(slot)) base.slot = slot;
+  else if (slot && DAY_IDS.includes(slot)) base.slot = slot; // attendance day
   if (q) {
     const rx = new RegExp(esc(q), "i");
     const ids = (
@@ -69,8 +71,12 @@ export async function GET(req: NextRequest) {
   }
 
   const list: Filter<LogDoc> = { ...base };
-  if (result === "ok") list.status = "OK";
-  if (result === "denied") list.status = { $ne: "OK" };
+  // Attendance rows have kind "attendance"; older meal rows have no kind
+  const meal = { kind: { $ne: "attendance" as const } };
+  const att = { kind: "attendance" as const };
+  if (result === "ok") Object.assign(list, meal, { status: "OK" });
+  if (result === "denied") Object.assign(list, meal, { status: { $ne: "OK" } });
+  if (result === "attendance") Object.assign(list, att);
 
   const after = sp.get("after");
   const before = sp.get("before");
@@ -88,14 +94,17 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const [rows, total, ok] = await Promise.all([
+  const [rows, total, ok, mealTotal, present, attTotal] = await Promise.all([
     logs
       .find(list)
       .sort({ claimedAt: -1, _id: -1 })
       .limit(limit + 1)
       .toArray(),
     logs.countDocuments(base),
-    logs.countDocuments({ ...base, status: "OK" }),
+    logs.countDocuments({ ...base, ...meal, status: "OK" }),
+    logs.countDocuments({ ...base, ...meal }),
+    logs.countDocuments({ ...base, ...att, status: "PRESENT" }),
+    logs.countDocuments({ ...base, ...att }),
   ]);
 
   const hasMore = rows.length > limit;
@@ -113,10 +122,11 @@ export async function GET(req: NextRequest) {
 
   const items = page.map((r) => ({
     _id: r._id.toString(),
+    kind: r.kind === "attendance" ? ("attendance" as const) : ("meal" as const),
     ts: (r.claimedAt instanceof Date ? r.claimedAt : new Date(r.claimedAt)).toISOString(),
     slot: r.slot || "—",
     volunteer: r.volunteer || "unknown",
-    success: r.status === "OK",
+    success: r.status === "OK" || r.status === "PRESENT",
     reason: r.status,
     pid: r.userId || r.rawIdPrefix || "",
     name: (r.userId && names.get(r.userId)) || r.rawIdPrefix || "—",
@@ -129,6 +139,6 @@ export async function GET(req: NextRequest) {
       hasMore && last && !after
         ? `${new Date(last.claimedAt).toISOString()}_${last._id.toString()}`
         : null,
-    counts: { total, ok, denied: total - ok },
+    counts: { total, ok, denied: mealTotal - ok, present, attendance: attTotal },
   });
 }

@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   const passwordOk = verifyPassword(password, hash);
 
   if (!vol || !vol.active || !passwordOk) {
-    await hit(d, rateLimitKey, { max: 5, windowMs: 10 * 60 * 1000 });
+    // (the attempt was already counted above)
     await new Promise((r) => setTimeout(r, 600));
     return json(
       { ok: false, error: "Invalid volunteer name or password" },
@@ -61,6 +61,7 @@ export async function POST(req: Request) {
   }
 
   await d.collection("login_attempts").deleteOne({ key: rateLimitKey });
-  await createSession({ id: vol._id, name: vol.name, role: vol.role });
+  // String(): volunteers created before the id fix were stored with an ObjectId
+  await createSession({ id: String(vol._id), name: vol.name });
   return json({ ok: true });
 }

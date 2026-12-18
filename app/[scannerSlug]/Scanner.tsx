@@ -21,6 +21,7 @@ import {
   FaCameraRotate,
   FaChartPie,
   FaRotateRight,
+  FaUserCheck,
 } from "react-icons/fa6";
 import {
   BottomTabBar,
@@ -31,11 +32,70 @@ import {
 
 type ScannerTab = "camera" | "stats" | "search";
 import { MEAL_SLOTS } from "@/constants/2027/mealSlots";
+import { dayLabel, slotDay } from "./admin/format";
 import type {
-  ScanResult as Result,
+  ScanResult,
   SlotStats as Stats,
   SearchUserResult as SearchUser,
+  AttendanceInfo,
+  AttendanceResult,
 } from "@/lib/types";
+
+type Mode = "meals" | "attendance";
+type Result =
+  | (ScanResult & { kind?: "meal"; detail?: string })
+  | (AttendanceResult & { kind: "attendance"; detail?: string });
+
+/** Toast tone/title/subtitle for any scan or attendance result. */
+function describe(r: Result): { tone: "ok" | "warn" | "bad"; text: string } {
+  const at = (iso?: string, by?: string) =>
+    `${ist(iso)}${by ? ` by @${by}` : ""}`;
+  if (r.kind === "attendance") {
+    switch (r.status) {
+      case "PRESENT":
+        return { tone: "ok", text: "Marked present · Meals on for today" };
+      case "ALREADY_PRESENT":
+        return { tone: "warn", text: `Already marked at ${at(r.at, r.by)}` };
+      case "NOT_GATED":
+        return { tone: "warn", text: "No attendance needed for this person" };
+      case "NO_MEAL_DAY":
+        return {
+          tone: "bad",
+          text: `No meal on ${dayLabel(r.day ?? "")} · ${
+            r.mealDays?.length
+              ? `Meals on ${r.mealDays.map(dayLabel).join(", ")}`
+              : "No meals registered"
+          }`,
+        };
+      case "NO_GATE":
+        return { tone: "bad", text: "Attendance is switched off by admin" };
+      case "NETWORK":
+        return { tone: "bad", text: r.detail || "Network error · Try again" };
+      default:
+        return { tone: "bad", text: "Invalid code · Scan again" };
+    }
+  }
+  switch (r.status) {
+    case "OK":
+      return { tone: "ok", text: "Approved · Serve meal" };
+    case "ALREADY_CLAIMED":
+      return { tone: "warn", text: `Already served at ${at(r.at, r.by)}` };
+    case "NOT_ELIGIBLE":
+      return { tone: "bad", text: "Not eligible for this meal" };
+    case "BLOCKED":
+      return { tone: "bad", text: "Meal turned off by admin · Do not serve" };
+    case "NO_ATTENDANCE":
+      return { tone: "bad", text: "Attendance not marked · Do not serve" };
+    case "WRONG_TIME":
+      return { tone: "bad", text: "Outside serving window" };
+    case "BAD_SLOT":
+      return { tone: "bad", text: "Meal slot not active" };
+    case "NETWORK":
+      return { tone: "bad", text: r.detail || "Network error · Try again" };
+    default:
+      return { tone: "bad", text: "Invalid code · Scan again" };
+  }
+}
 
 const ist = (iso?: string) =>
   iso
@@ -74,9 +134,13 @@ export default function Scanner({
   initialSlot?: string;
 }) {
   const [slot, setSlot] = useState(initialSlot);
-  const [result, setResult] = useState<
-    (Result & { detail?: string }) | null
-  >(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [modeChoice, setMode] = useState<Mode>("meals");
+  const [att, setAtt] = useState<AttendanceInfo | null>(null);
+  // Attendance mode only exists while the admin has a gate category set
+  const mode: Mode = att?.category ? modeChoice : "meals";
+  const modeRef = useRef<Mode>(mode);
+  const attRef = useRef<AttendanceInfo | null>(att);
   const isOnline = useSyncExternalStore(
     subscribeOnline,
     getOnlineSnapshot,
@@ -106,6 +170,38 @@ export default function Scanner({
   useEffect(() => {
     slotRef.current = slot;
   }, [slot]);
+  useEffect(() => {
+    modeRef.current = mode;
+    attRef.current = att;
+  }, [mode, att]);
+
+  // Attendance gate info (category, day, present count)
+  const fetchAttendance = useCallback(async () => {
+    try {
+      const res = await fetch("/api/attendance");
+      if (res.ok) setAtt(await res.json());
+    } catch {
+      // ignore
+    }
+  }, []);
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      if (stop) return;
+      try {
+        const res = await fetch("/api/attendance");
+        if (res.ok && !stop) setAtt(await res.json());
+      } catch {
+        // ignore
+      }
+    };
+    tick();
+    const t = setInterval(tick, 20_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, []);
 
   // WebAudio Beeps
   const playSound = useCallback(
@@ -122,7 +218,7 @@ export default function Scanner({
         const ctx = audioCtxRef.current;
         if (ctx.state === "suspended") ctx.resume();
 
-        if (status === "OK") {
+        if (status === "OK" || status === "PRESENT") {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.connect(gain);
@@ -132,7 +228,11 @@ export default function Scanner({
           gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
           osc.start();
           osc.stop(ctx.currentTime + 0.2);
-        } else if (status === "ALREADY_CLAIMED") {
+        } else if (
+          status === "ALREADY_CLAIMED" ||
+          status === "ALREADY_PRESENT" ||
+          status === "NOT_GATED"
+        ) {
           [0, 0.15].forEach((delay) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
@@ -169,9 +269,13 @@ export default function Scanner({
   // Haptic feedback
   const triggerVibration = useCallback((status: string) => {
     if (!navigator.vibrate) return;
-    if (status === "OK") {
+    if (status === "OK" || status === "PRESENT") {
       navigator.vibrate(60);
-    } else if (status === "ALREADY_CLAIMED") {
+    } else if (
+      status === "ALREADY_CLAIMED" ||
+      status === "ALREADY_PRESENT" ||
+      status === "NOT_GATED"
+    ) {
       navigator.vibrate([100, 50, 100]);
     } else {
       navigator.vibrate([200, 100, 200]);
@@ -237,15 +341,20 @@ export default function Scanner({
   const submitScan = useCallback(
     async (id: string) => {
       if (isOffline) {
-        setResult({ status: "NETWORK", name: "Offline", detail: "Scanning paused" });
+        setResult({ kind: "meal", status: "NETWORK", name: "Offline", detail: "Scanning paused" });
         return;
       }
 
+      const attendance = modeRef.current === "attendance";
       try {
-        const res = await fetch("/api/admin/scan", {
+        const res = await fetch(attendance ? "/api/attendance" : "/api/admin/scan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, slot: slotRef.current }),
+          body: JSON.stringify(
+            attendance
+              ? { id, day: attRef.current?.day }
+              : { id, slot: slotRef.current },
+          ),
         });
 
         if (res.status === 401) {
@@ -253,17 +362,35 @@ export default function Scanner({
           return;
         }
 
-        const data: Result = await res.json();
-        setResult(data);
-        playSound(data.status);
-        triggerVibration(data.status);
+        const data = await res.json();
+        const r: Result = attendance
+          ? { ...(data as AttendanceResult), kind: "attendance" }
+          : { ...(data as ScanResult), kind: "meal" };
+        setResult(r);
+        playSound(r.status);
+        triggerVibration(r.status);
+        if (attendance) {
+          fetchAttendance();
+          if (r.status === "PRESENT")
+            setSearchResults((list) =>
+              list.map((u) =>
+                u.id === id && r.day
+                  ? { ...u, presentDays: [...(u.presentDays ?? []), r.day] }
+                  : u,
+              ),
+            );
+        }
         fetchStats(slotRef.current);
       } catch {
-        setResult({ status: "NETWORK" });
+        setResult(
+          attendance
+            ? { kind: "attendance", status: "NETWORK" }
+            : { kind: "meal", status: "NETWORK" },
+        );
         playSound("NETWORK");
       }
     },
-    [isOffline, slug, playSound, triggerVibration, fetchStats],
+    [isOffline, slug, playSound, triggerVibration, fetchStats, fetchAttendance],
   );
 
   // Unified camera initialization
@@ -316,6 +443,7 @@ export default function Scanner({
         }
       } catch {
         setResult({
+          kind: "meal",
           status: "NETWORK",
           name: "Camera unavailable",
           detail: "Allow camera access (needs HTTPS)",
@@ -402,6 +530,17 @@ export default function Scanner({
       ? Math.min(100, Math.round((stats.claimed / stats.eligible) * 100))
       : 0;
 
+  // What the header strip and stats show in each mode
+  const attPct =
+    att && att.expected > 0
+      ? Math.min(100, Math.round((att.present / att.expected) * 100))
+      : 0;
+  const shownPct = mode === "attendance" ? attPct : pct;
+  const headLabel =
+    mode === "attendance" && att
+      ? `Attendance · ${att.dayLabel} · ${att.category}`
+      : slotName;
+
   const tabs: TabDef<ScannerTab>[] = [
     { id: "camera", label: "Scan", icon: FaQrcode },
     { id: "stats", label: "Stats", icon: FaChartPie },
@@ -409,22 +548,23 @@ export default function Scanner({
   ];
 
   /* ── Toast (sits above the bottom tab bar on mobile) ── */
-  const ToastResult = result ? (
+  const toast = result ? describe(result) : null;
+  const ToastResult = result && toast ? (
     <div className="fixed z-50 left-3 right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:left-auto lg:right-6 lg:bottom-6 lg:w-96">
       <div
         role="status"
         className={`flex items-center gap-3 px-4 h-16 border-2 border-ink shadow-[4px_4px_0_0_var(--color-ink)] ${
-          result.status === "OK"
+          toast.tone === "ok"
             ? "bg-sea-500 text-paper"
-            : result.status === "ALREADY_CLAIMED"
+            : toast.tone === "warn"
               ? "bg-chrome-400 text-ink"
               : "bg-destructive text-paper"
         }`}
       >
         <span className="w-8 h-8 shrink-0 flex items-center justify-center border-2 border-current">
-          {result.status === "OK" ? (
+          {toast.tone === "ok" ? (
             <FaCheck className="w-4 h-4" />
-          ) : result.status === "ALREADY_CLAIMED" ? (
+          ) : toast.tone === "warn" ? (
             <FaTriangleExclamation className="w-4 h-4" />
           ) : (
             <FaXmark className="w-4 h-4" />
@@ -433,28 +573,14 @@ export default function Scanner({
         <div className="min-w-0 flex-1 leading-tight">
           <div className="font-serif font-black text-base truncate">
             {result.name ||
-              (result.status === "OK"
+              (toast.tone === "ok"
                 ? "Participant"
                 : result.status === "NETWORK"
                   ? "Connection problem"
                   : "Unknown")}
           </div>
           <div className="font-mono text-[11px] opacity-90 truncate">
-            {result.status === "OK"
-              ? "Approved · Serve meal"
-              : result.status === "ALREADY_CLAIMED"
-                ? `Already served at ${ist(result.at)}${result.by ? ` by @${result.by}` : ""}`
-                : result.status === "NOT_ELIGIBLE"
-                  ? "Not eligible for this meal"
-                  : result.status === "BLOCKED"
-                    ? "Meal turned off by admin · Do not serve"
-                  : result.status === "WRONG_TIME"
-                    ? "Outside serving window"
-                    : result.status === "BAD_SLOT"
-                      ? "Meal slot not active"
-                      : result.status === "NETWORK"
-                        ? result.detail || "Network error · Try again"
-                        : "Invalid code · Scan again"}
+            {toast.text}
           </div>
         </div>
         <button
@@ -488,12 +614,17 @@ export default function Scanner({
         {stats ? (
           <>
             <div className="grid grid-cols-3 divide-x divide-ink/15">
-              {(
-                [
-                  ["Served", stats.claimed, "text-grove-600"],
-                  ["Left", stats.remaining, "text-abyss-500"],
-                  ["Eligible", stats.eligible, "text-ink"],
-                ] as const
+              {(mode === "attendance" && att
+                ? ([
+                    ["Present", att.present, "text-grove-600"],
+                    ["Waiting", Math.max(0, att.expected - att.present), "text-abyss-500"],
+                    ["Expected", att.expected, "text-ink"],
+                  ] as const)
+                : ([
+                    ["Served", stats.claimed, "text-grove-600"],
+                    ["Left", stats.remaining, "text-abyss-500"],
+                    ["Eligible", stats.eligible, "text-ink"],
+                  ] as const)
               ).map(([label, n, tone]) => (
                 <div
                   key={label}
@@ -512,13 +643,13 @@ export default function Scanner({
             </div>
             <div className="space-y-1.5">
               <div className="flex justify-between font-mono text-[11px] text-ink-dim whitespace-nowrap">
-                <span className="truncate">{slotName}</span>
-                <span className="font-bold text-ink shrink-0">{pct}%</span>
+                <span className="truncate">{headLabel}</span>
+                <span className="font-bold text-ink shrink-0">{shownPct}%</span>
               </div>
               <div className="h-1.5 bg-ink/10 overflow-hidden">
                 <div
                   className="h-full bg-sea-500 transition-all duration-300"
-                  style={{ width: `${pct}%` }}
+                  style={{ width: `${shownPct}%` }}
                 />
               </div>
             </div>
@@ -532,10 +663,69 @@ export default function Scanner({
     </Card>
   );
 
+  /* ── One search result in attendance mode ── */
+  const AttendanceRow = ({
+    u,
+    day,
+    dayName,
+  }: {
+    u: SearchUser;
+    day: string;
+    dayName: string;
+  }) => {
+    const present = u.presentDays?.includes(day) ?? false;
+    const needs = u.gated ?? false;
+    // Attendance only opens that day's meals; none that day = nothing to mark
+    const mealToday = u.foodSlots.some((s) => slotDay(s) === day);
+    const mealDays = [...new Set(u.foodSlots.map(slotDay))].sort();
+    return (
+      <li className="px-3 sm:px-4 py-3 font-mono text-xs space-y-1">
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <span className="font-sans font-bold text-sm truncate flex-1 min-w-0">
+            {u.name}
+          </span>
+          <span className="text-[10px] text-ink-dim shrink-0">{u.primaryPid}</span>
+        </div>
+        <div className="text-[10px] text-ink-dim truncate">{u.roles || "—"}</div>
+        <div className="flex items-center gap-2 pt-1 whitespace-nowrap">
+          <span
+            className={`flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wider ${
+              present
+                ? "text-grove-600"
+                : needs && !mealToday
+                  ? "text-destructive"
+                  : needs
+                    ? "text-gamboge"
+                    : "text-ink-dim"
+            }`}
+          >
+            {present
+              ? `Present · ${dayName}`
+              : needs && !mealToday
+                ? `No meal on ${dayName}${mealDays.length ? ` · ${mealDays.map(dayLabel).join(", ")}` : ""}`
+                : needs
+                  ? "Not marked yet"
+                  : "No attendance needed"}
+          </span>
+          <button
+            onClick={() => submitScan(u.id)}
+            disabled={present || !needs || !mealToday || isOffline}
+            className="shrink-0 h-8 px-3 bg-sea-500 text-paper font-bold text-[10px] uppercase active:opacity-80 disabled:opacity-30 cursor-pointer"
+          >
+            Mark present
+          </button>
+        </div>
+      </li>
+    );
+  };
+
   /* ── Manual search panel ── */
   const SearchPanel = (
     <Card>
-      <CardTitle icon={FaMagnifyingGlass} title="Manual Search & Backup Claim" />
+      <CardTitle
+        icon={FaMagnifyingGlass}
+        title={mode === "attendance" ? "Search & Mark Present" : "Manual Search & Backup Claim"}
+      />
       <div className="p-3 sm:p-4 space-y-3">
         <form onSubmit={handleSearch} className="flex gap-2">
           <input
@@ -558,9 +748,12 @@ export default function Scanner({
 
         <ul className="divide-y divide-ink/15 lg:max-h-96 lg:overflow-y-auto -mx-3 sm:-mx-4 border-t border-ink/15 empty:border-t-0">
           {searchResults.map((u) => {
+            if (mode === "attendance" && att)
+              return <AttendanceRow key={u.id} u={u} day={att.day} dayName={att.dayLabel} />;
             const alreadyClaimed = u.claimedSlots.includes(slot);
             const blocked = u.blockedSlots?.includes(slot) ?? false;
-            const eligible = u.foodSlots.includes(slot) && !blocked;
+            const absent = u.absentSlots?.includes(slot) ?? false;
+            const eligible = u.foodSlots.includes(slot) && !blocked && !absent;
             return (
               <li
                 key={u.id}
@@ -582,7 +775,7 @@ export default function Scanner({
                     className={`flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wider ${
                       alreadyClaimed
                         ? "text-gamboge"
-                        : blocked
+                        : blocked || absent
                           ? "text-destructive"
                           : eligible
                           ? "text-grove-600"
@@ -593,7 +786,9 @@ export default function Scanner({
                       ? "Already served"
                       : blocked
                         ? "Meal turned off"
-                        : eligible
+                        : absent
+                          ? "No attendance"
+                          : eligible
                         ? "Eligible"
                         : "Not eligible"}
                   </span>
@@ -672,26 +867,77 @@ export default function Scanner({
             </div>
           </div>
 
-          {/* Slot + live progress strip */}
+          {/* Mode switch: only while the admin has an attendance gate set */}
+          {att?.category && (
+            <div className="grid grid-cols-2 border-t border-ink/15 font-mono text-xs font-bold uppercase tracking-wider">
+              {(
+                [
+                  ["meals", "Meals", FaUtensils],
+                  ["attendance", `Attendance · ${att.category}`, FaUserCheck],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setMode(id);
+                    setResult(null);
+                  }}
+                  aria-pressed={mode === id}
+                  className={`h-11 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap border-b-[3px] ${
+                    mode === id
+                      ? "text-ink border-sea-500 bg-paper"
+                      : "text-ink-dim border-transparent hover:text-ink"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Slot (or attendance day) + live progress strip */}
           <div className="flex items-center gap-2.5 px-3 sm:px-4 h-10 border-t border-ink/15 whitespace-nowrap">
-            <span className="md:hidden font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
-              Slot:
-            </span>
-            <span className="md:hidden font-mono text-xs font-black uppercase truncate min-w-0">
-              {slotName}
-            </span>
-            <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
-              Served so far
-            </span>
+            {mode === "attendance" && att ? (
+              <>
+                <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
+                  {att.dayLabel}
+                </span>
+                <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
+                  · {att.role} present
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="md:hidden font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
+                  Slot:
+                </span>
+                <span className="md:hidden font-mono text-xs font-black uppercase truncate min-w-0">
+                  {slotName}
+                </span>
+                <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider font-bold text-ink-dim shrink-0">
+                  Served so far
+                </span>
+              </>
+            )}
             <div className="flex-1 min-w-8 h-1.5 bg-ink/10 overflow-hidden">
               <div
                 className="h-full bg-sea-500 transition-all duration-300"
-                style={{ width: `${pct}%` }}
+                style={{ width: `${shownPct}%` }}
               />
             </div>
             <span className="font-mono text-xs shrink-0">
-              <b>{stats?.claimed ?? "–"}</b>
-              <span className="text-ink-dim">/{stats?.eligible ?? "–"}</span>
+              {mode === "attendance" && att ? (
+                <>
+                  <b>{att.present}</b>
+                  <span className="text-ink-dim">/{att.expected}</span>
+                </>
+              ) : (
+                <>
+                  <b>{stats?.claimed ?? "–"}</b>
+                  <span className="text-ink-dim">/{stats?.eligible ?? "–"}</span>
+                </>
+              )}
             </span>
           </div>
         </div>
@@ -705,7 +951,9 @@ export default function Scanner({
               <div className="flex items-center justify-between gap-2 px-3 sm:px-4 h-12 border-b-2 border-ink/15">
                 <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-ink whitespace-nowrap min-w-0">
                   <FaQrcode className="w-4 h-4 text-abyss-500 shrink-0" />
-                  <span className="truncate">Live Viewfinder Scanner</span>
+                  <span className="truncate">
+                    {mode === "attendance" ? "Attendance Scanner" : "Live Viewfinder Scanner"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {hasTorch && (
@@ -738,7 +986,11 @@ export default function Scanner({
                 className="w-full bg-ink aspect-square sm:aspect-4/3 overflow-hidden [&_video]:object-cover [&_video]:h-full!"
               />
               <div className="h-10 flex items-center justify-center font-mono text-[11px] text-ink-dim uppercase tracking-wider whitespace-nowrap border-t-2 border-ink/15">
-                {isOffline ? "Offline mode active" : "Align badge QR code inside the frame"}
+                {isOffline
+                  ? "Offline mode active"
+                  : mode === "attendance"
+                    ? "Scan badge to mark attendance"
+                    : "Align badge QR code inside the frame"}
               </div>
             </Card>
           </div>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
+import { isScannerSlug } from "@/lib/scannerSlug";
 import Navbar from "@/components/2027/layout/Navbar";
 import Footer from "@/components/2027/layout/Footer";
 import { ServiceWorkerRegistration } from "@/app/components/ServiceWorkerRegistration";
@@ -35,7 +36,7 @@ export default async function StaffLayout({
   params: Promise<{ scannerSlug: string }>;
 }) {
   const { scannerSlug } = await params;
-  if (!process.env.SCANNER_SLUG || scannerSlug !== process.env.SCANNER_SLUG) {
+  if (!isScannerSlug(scannerSlug)) {
     notFound();
   }
 

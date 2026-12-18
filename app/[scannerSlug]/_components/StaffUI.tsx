@@ -29,9 +29,17 @@ export function BottomTabBar<T extends string>({
       aria-label="Sections"
     >
       <div
-        className="grid h-16"
+        className="relative grid h-16"
         style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       >
+        {/* One marker that slides to the active tab */}
+        <span
+          aria-hidden
+          className="absolute top-0 h-1 w-10 -translate-x-1/2 bg-chrome-400 transition-[left] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none"
+          style={{
+            left: `${((Math.max(0, tabs.findIndex((t) => t.id === active)) + 0.5) * 100) / tabs.length}%`,
+          }}
+        />
         {tabs.map((t) => {
           const isActive = t.id === active;
           const Icon = t.icon;
@@ -41,15 +49,14 @@ export function BottomTabBar<T extends string>({
               type="button"
               onClick={() => onChange(t.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors duration-200 ${
                 isActive ? "text-chrome-400" : "text-paper/60 active:text-paper"
               }`}
             >
-              {isActive && (
-                <span className="absolute top-0 left-1/2 -translate-x-1/2 h-1 w-10 bg-chrome-400" />
-              )}
               <span className="relative">
-                <Icon className="w-5 h-5" />
+                <Icon
+                  className={`w-5 h-5 transition-transform duration-200 motion-reduce:transition-none ${isActive ? "-translate-y-px scale-110" : ""}`}
+                />
                 {t.badge !== undefined && t.badge !== 0 && (
                   <span className="absolute -top-1.5 -right-3 min-w-4 h-4 px-1 bg-chrome-400 text-ink font-mono font-bold text-[9px] leading-4 text-center border border-ink">
                     {t.badge}
