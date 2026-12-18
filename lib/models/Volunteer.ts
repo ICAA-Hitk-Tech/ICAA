@@ -17,7 +17,7 @@ const VolunteerSchema = new Schema<VolunteerDoc>(
     },
     role: {
       type: String,
-      enum: ["volunteer", "admin"],
+      enum: ["volunteer"],
       required: true
     },
     active: {

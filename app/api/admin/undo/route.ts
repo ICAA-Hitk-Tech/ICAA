@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db, type UserDoc, type ClaimDoc, type ScanLogDoc } from "@/lib/db";
-import { requireSession, json, requireJson } from "@/lib/http";
+import { getAdminSession } from "@/lib/auth";
+import { json, requireJson } from "@/lib/http";
 import { ID_RE } from "@/lib/ids";
 
 export const runtime = "nodejs";
@@ -11,9 +12,11 @@ const bodySchema = z.object({
   slot: z.string().min(1),
 });
 
+/** Undo a wrongly recorded meal. Master-key admin only. */
 export async function POST(req: Request) {
-  const sessionOrRes = await requireSession("admin");
-  if (sessionOrRes instanceof Response) return sessionOrRes;
+  if (!(await getAdminSession())) {
+    return json({ error: "Unauthorized" }, 401);
+  }
 
   const ctErr = requireJson(req);
   if (ctErr) return ctErr;
@@ -42,7 +45,7 @@ export async function POST(req: Request) {
   if (res.deletedCount > 0) {
     await scanLog.insertOne({
       claimedAt: new Date(),
-      volunteer: sessionOrRes.name,
+      volunteer: "admin",
       slot,
       status: "UNDONE",
       userId: user._id,

@@ -70,11 +70,8 @@ async function main() {
     role: "volunteer",
     active: true,
   });
-  const adminCount = await vols.countDocuments({ role: "admin", active: true });
-  if (volCount > 0 || adminCount > 0) {
-    pass(
-      `Volunteer accounts configured: ${volCount} volunteer(s), ${adminCount} admin(s)`,
-    );
+  if (volCount > 0) {
+    pass(`Volunteer accounts configured: ${volCount} volunteer(s)`);
   } else {
     warn(
       "No volunteer accounts found (create one: npm run create-volunteer <name> <pin>)",

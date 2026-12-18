@@ -5,18 +5,19 @@ const COOKIE = "icaa_vol";
 const ADMIN_COOKIE = "icaa_admin";
 const key = () => new TextEncoder().encode(process.env.AUTH_SECRET);
 
+/**
+ * Two kinds of staff sign-in, nothing else:
+ * - volunteer: name + password, `icaa_vol` cookie (scanner only)
+ * - admin: the master key, `icaa_admin` cookie (dashboard)
+ */
 export interface Session {
   sub: string;
   name: string;
-  role: "volunteer" | "admin";
+  role: "volunteer";
 }
 
-export async function createSession(v: {
-  id: string;
-  name: string;
-  role: Session["role"];
-}) {
-  const jwt = await new SignJWT({ name: v.name, role: v.role })
+export async function createSession(v: { id: string; name: string }) {
+  const jwt = await new SignJWT({ name: v.name, role: "volunteer" })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(v.id)
     .setExpirationTime("12h")
@@ -40,6 +41,7 @@ export async function getSession(): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
+    if (payload.role !== "volunteer") return null;
     return payload as unknown as Session;
   } catch {
     return null;
@@ -71,7 +73,9 @@ export async function getAdminSession(): Promise<boolean> {
   if (!token) return false;
   try {
     const { payload } = await jwtVerify(token, key());
-    return payload.role === "admin";
+    // Only a token minted by the master-key login (subject "admin") counts;
+    // a volunteer token copied into this cookie never does.
+    return payload.role === "admin" && payload.sub === "admin";
   } catch {
     return false;
   }

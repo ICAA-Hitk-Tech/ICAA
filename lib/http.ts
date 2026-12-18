@@ -20,23 +20,12 @@ export function requireJson(req: Request): Response | null {
   return null;
 }
 
-/** Returns the session or a 401/403 Response (never null on success). */
-export async function requireSession(
-  role?: "volunteer" | "admin",
-): Promise<Session | Response> {
+/** Returns the volunteer session or a 401 Response (never null on success). */
+export async function requireSession(): Promise<Session | Response> {
   const session = await getSession();
   if (!session) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-  if (role && session.role !== role) {
-    return new Response(JSON.stringify({ error: "Forbidden" }), {
-      status: 403,
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
