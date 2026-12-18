@@ -1,3 +1,4 @@
+import { isScannerSlug } from "@/lib/scannerSlug";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
@@ -17,9 +18,7 @@ export default async function ScannerPage({
   params: Promise<{ scannerSlug: string }>;
 }) {
   const { scannerSlug } = await params;
-  const expectedSlug = process.env.SCANNER_SLUG;
-
-  if (scannerSlug !== expectedSlug) {
+  if (!isScannerSlug(scannerSlug)) {
     notFound();
   }
 
