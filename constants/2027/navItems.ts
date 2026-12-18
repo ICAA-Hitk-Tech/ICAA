@@ -9,7 +9,7 @@ export const getNavItems = (year: number): NavItem[] => [
     label: "Information",
     children: [
       { label: "Important Dates", href: `/${year}/impdates` },
-      { label: "Keynote Speakers", href: `/${year}/keynotespeakers` },
+      { label: "Invited Speakers", href: `/${year}/keynotespeakers` },
       { label: "Organisers", href: `/${year}/organisers` },
       { label: "Program Committee", href: `/${year}/program_committee` },
       { label: "Program", href: `/${year}/program` },

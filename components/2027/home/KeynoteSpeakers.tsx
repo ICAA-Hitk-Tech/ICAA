@@ -10,7 +10,7 @@ const KeynoteSpeakers = () => {
     <section className="w-full px-4 md:px-10 py-16 bg-paper text-ink max-w-7xl mx-auto flex flex-col gap-10">
       <div className="flex flex-col items-center gap-3">
         <h2 className="font-serif text-4xl md:text-5xl font-black text-ink text-center leading-tight">
-          Keynote Speakers
+          Invited Speakers
         </h2>
         <div className="flex items-center gap-2 mt-1">
           <div className="h-1 w-16 bg-abyss-500 border border-ink" />
@@ -80,7 +80,7 @@ const KeynoteSpeakers = () => {
                 Further Speakers to Be Announced Soon
               </p>
               <p className="font-sans text-xs md:text-sm text-ink-dim leading-relaxed">
-                Further keynote speakers for ICAA 2027 are being finalised and
+                Further invited speakers for ICAA 2027 are being finalised and
                 will be revealed shortly. Stay tuned for further updates.
               </p>
             </div>
@@ -92,7 +92,7 @@ const KeynoteSpeakers = () => {
             To be announced soon!
           </h3>
           <p className="text-ink-dim max-w-sm text-sm">
-            Our keynote speakers for ICAA 2027 will be announced shortly. Check
+            Our invited speakers for ICAA 2027 will be announced shortly. Check
             back for updates.
           </p>
         </div>

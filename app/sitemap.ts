@@ -39,7 +39,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       path: `/${ACTIVE_YEAR}/keynotespeakers`,
       changeFrequency: "monthly" as const,
       priority: 0.95,
-      lastModified: new Date("2026-06-15"),
+      lastModified: new Date("2026-12-19"),
     },
     {
       path: `/${ACTIVE_YEAR}/registration`,
