@@ -3,8 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import { SLOT_IDS } from "@/constants/2027/mealSlots";
-import { slotLabel } from "./format";
+import { CATEGORIES } from "@/constants/2027/categories";
+import type { AdminStatsData } from "@/lib/types";
+import { dayLabel, slotDay, slotLabel } from "./format";
+import Dropdown from "./Dropdown";
 import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
+import { useToast } from "./Toasts";
+import { useConfirm } from "./Confirm";
 
 type State = "all" | "on" | "off";
 
@@ -14,14 +19,23 @@ interface AccessItem {
   primaryPid: string;
   categories: string[];
   enabled: boolean;
+  /** why it is off */
+  reason?: "blocked" | "absent";
+  /** holds the attendance category */
+  gated: boolean;
+  /** marked present for this slot's day */
+  present: boolean;
   served: boolean;
 }
 
 interface AccessPage {
   slot: string;
+  category: string | null;
   registered: number;
   on: number;
   off: number;
+  blocked: number;
+  absent: number;
   matched: number;
   page: number;
   pageSize: number;
@@ -31,12 +45,16 @@ interface AccessPage {
 /**
  * Admin-only meal switches. Everyone registered for a slot is ON by default;
  * switching a participant OFF makes the scanner refuse them for that slot.
+ * With the attendance gate on, the chosen category starts OFF each day and
+ * switches ON when a volunteer marks them present.
  */
 export default function MealAccess({
   activeSlot,
+  attendance,
   onChanged,
 }: {
   activeSlot: string;
+  attendance: AdminStatsData["attendance"];
   onChanged?: () => void;
 }) {
   const [slot, setSlot] = useState(activeSlot);
@@ -45,6 +63,8 @@ export default function MealAccess({
   const [state, setState] = useState<State>("all");
   const [data, setData] = useState<AccessPage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+  const confirm = useConfirm();
   const [pending, setPending] = useState<Set<string>>(new Set());
 
   // Debounce typing so we don't query on every keystroke
@@ -109,29 +129,43 @@ export default function MealAccess({
     }
   }
 
+  // Apply a new state to one row and keep the counts in step
+  const applyRow = (item: AccessItem, enabled: boolean, reason?: AccessItem["reason"]) =>
+    setData((d) => {
+      if (!d) return d;
+      const was = item.reason;
+      return {
+        ...d,
+        on: d.on + (enabled === item.enabled ? 0 : enabled ? 1 : -1),
+        off: d.off + (enabled === item.enabled ? 0 : enabled ? -1 : 1),
+        blocked: d.blocked - (was === "blocked" ? 1 : 0) + (reason === "blocked" ? 1 : 0),
+        absent: d.absent - (was === "absent" ? 1 : 0) + (reason === "absent" ? 1 : 0),
+        items: d.items.map((i) =>
+          i.userId === item.userId ? { ...i, enabled, reason } : i,
+        ),
+      };
+    });
+
   async function toggle(item: AccessItem) {
     const enabled = !item.enabled;
     setPending((p) => new Set(p).add(item.userId));
-    // Optimistic update
-    setData((d) =>
-      d
-        ? {
-            ...d,
-            on: d.on + (enabled ? 1 : -1),
-            off: d.off + (enabled ? -1 : 1),
-            items: d.items.map((i) =>
-              i.userId === item.userId ? { ...i, enabled } : i,
-            ),
-          }
-        : d,
-    );
+    applyRow(item, enabled, enabled ? undefined : "blocked"); // optimistic
     try {
       const res = await fetch("/api/admin/meal-access", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "set", slot, userId: item.userId, enabled }),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error);
+      // The server says what the state really is now
+      const st = body.state as "on" | "blocked" | "absent" | undefined;
+      if (st)
+        applyRow(
+          { ...item, enabled, reason: enabled ? undefined : "blocked" },
+          st === "on",
+          st === "on" ? undefined : st,
+        );
       onChanged?.();
       // Filtering by On / Off: the row no longer matches, so drop it in place
       if (state !== "all")
@@ -145,7 +179,10 @@ export default function MealAccess({
             : d,
         );
     } catch (e) {
-      alert(e instanceof Error && e.message ? e.message : "Could not update");
+      toast.error(
+        `Couldn't switch ${item.name}`,
+        e instanceof Error && e.message ? e.message : "Please try again.",
+      );
       load();
     } finally {
       setPending((p) => {
@@ -157,26 +194,128 @@ export default function MealAccess({
   }
 
   async function enableAll() {
-    if (!data?.off) return;
-    if (
-      !confirm(
-        `Turn meal access back ON for all ${data.off} participants switched off for ${slotLabel(slot)}?`,
-      )
-    )
-      return;
+    if (!data?.blocked) return;
+    const ok = await confirm({
+      title: `Turn ${data.blocked} back on for ${slotLabel(slot)}?`,
+      message: `Everyone you switched off by hand for this meal can be served again.`,
+      points: data.absent
+        ? [`${data.absent} waiting for attendance stay off until they are marked present.`]
+        : undefined,
+      confirmLabel: "Turn back on",
+    });
+    if (!ok) return;
     const res = await fetch("/api/admin/meal-access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "enable-all", slot }),
-    });
-    if (!res.ok) alert("Could not update");
+    }).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => ({})) : null;
+    if (body)
+      toast.success(
+        `${body.enabled ?? data.blocked} back on for ${slotLabel(slot)}`,
+        data.absent ? `${data.absent} waiting for attendance stay off.` : undefined,
+      );
+    else toast.error("Couldn't undo manual offs", "Please try again.");
     onChanged?.();
     load();
   }
 
 
+  const [gateBusy, setGateBusy] = useState(false);
+  async function setGate(category: string | null) {
+    const label = (c: string) =>
+      `${CATEGORIES[c as keyof typeof CATEGORIES]?.role ?? c} (${c})`;
+    const current = attendance?.category ?? null;
+    const ok = await confirm(
+      category
+        ? {
+            title: current
+              ? `Move the attendance gate to ${label(category)}?`
+              : `Turn on the attendance gate for ${label(category)}?`,
+            points: [
+              "Everyone in this category is OFF for meals until a volunteer marks them present that day.",
+              "Attendance counts per day: Day 1 attendance only opens Day 1 meals.",
+              ...(current ? [`${label(current)} go back to normal (manual switches still apply).`] : []),
+            ],
+            confirmLabel: current ? "Move gate" : "Turn on gate",
+            tone: "danger",
+          }
+        : {
+            title: `Turn off the attendance gate${current ? ` for ${label(current)}` : ""}?`,
+            message:
+              "Everyone in that category can be served without attendance again (unless you switched them off by hand). Attendance already marked is kept.",
+            confirmLabel: "Turn off gate",
+          },
+    );
+    if (!ok) return;
+    setGateBusy(true);
+    try {
+      const res = await fetch("/api/admin/stats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set-attendance-category", category }),
+      });
+      if (!res.ok) throw new Error();
+      onChanged?.();
+      load();
+      if (category)
+        toast.success(
+          `Attendance gate on · ${label(category)}`,
+          "Their meals stay off until a volunteer marks them present that day.",
+        );
+      else toast.info("Attendance gate off", "Everyone's meals follow the normal switches again.");
+    } catch {
+      toast.error("Couldn't change the attendance gate", "Please try again.");
+    } finally {
+      setGateBusy(false);
+    }
+  }
+  const gate = attendance?.category ?? data?.category ?? null;
+
   return (
     <div className="space-y-4">
+      {/* Attendance gate */}
+      <div className="pb-4 border-b-2 border-ink/15 space-y-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
+              Attendance gate
+            </h4>
+            <p className="font-mono text-[11px] text-ink/60 mt-0.5">
+              {gate
+                ? "Meals stay off until a volunteer marks them present that day."
+                : "Pick a category whose meals need attendance first."}
+            </p>
+          </div>
+          <Dropdown
+            label="Attendance gate category"
+            value={gate ?? ""}
+            disabled={gateBusy}
+            onChange={(v) => setGate(v || null)}
+            className="w-full sm:w-60 shrink-0"
+            options={[
+              { value: "", label: "Off", hint: "no attendance needed" },
+              ...Object.entries(CATEGORIES).map(([code, c]) => ({
+                value: code,
+                label: code,
+                hint: c.role,
+              })),
+            ]}
+          />
+        </div>
+        {attendance && (
+          <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs whitespace-nowrap">
+            {Object.entries(attendance.days).map(([day, c]) => (
+              <span key={day}>
+                <span className="text-ink/60">{dayLabel(day)}</span>{" "}
+                <b className="text-sea-700">{c.present}</b>
+                <span className="text-ink/60"> / {c.expected} present</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="min-w-0">
           <h3 className="font-serif text-xl font-bold text-ink">Meal Access</h3>
@@ -187,21 +326,17 @@ export default function MealAccess({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 lg:shrink-0">
-          <select
+          <Dropdown
+            label="Meal slot"
             value={slot}
-            onChange={(e) => {
-              setSlot(e.target.value);
-            }}
-            className="w-full sm:w-auto shrink-0 h-10 px-2 bg-paper border-2 border-ink font-mono text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sea-500"
-            aria-label="Meal slot"
-          >
-            {SLOT_IDS.map((s) => (
-              <option key={s} value={s}>
-                {slotLabel(s)}
-                {s === activeSlot ? " (live)" : ""}
-              </option>
-            ))}
-          </select>
+            onChange={setSlot}
+            className="w-full sm:w-52 shrink-0"
+            options={SLOT_IDS.map((s) => ({
+              value: s,
+              label: slotLabel(s),
+              badge: s === activeSlot ? "Live" : undefined,
+            }))}
+          />
           <div className="relative w-full sm:flex-1 lg:flex-none lg:w-64 min-w-0">
             <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3 text-ink/40 pointer-events-none" />
             <input
@@ -226,13 +361,19 @@ export default function MealAccess({
           <span>
             <b className="text-red-700">{data?.off ?? "–"}</b>{" "}
             <span className="text-ink/60">off</span>
+            {!!data?.absent && (
+              <span className="text-ink/60">
+                {" "}
+                ({data.absent} awaiting attendance)
+              </span>
+            )}
           </span>
-          {!!data?.off && (
+          {!!data?.blocked && (
             <button
               onClick={enableAll}
               className="underline underline-offset-4 text-ink/60 hover:text-ink cursor-pointer"
             >
-              Turn everyone on
+              Undo manual offs ({data.blocked})
             </button>
           )}
         </div>
@@ -303,9 +444,7 @@ export default function MealAccess({
                 >
                   <td className="p-2.5 max-w-0 w-full">
                     <div className="font-bold text-ink truncate">{p.name}</div>
-                    {p.served && (
-                      <div className="text-[10px] text-sea-700">Already served</div>
-                    )}
+                    <RowNote p={p} day={slotDay(slot)} />
                   </td>
                   <td className="p-2.5 text-ink/60 hidden sm:table-cell">
                     {p.primaryPid}
@@ -342,6 +481,23 @@ export default function MealAccess({
 
     </div>
   );
+}
+
+function RowNote({ p, day }: { p: AccessItem; day: string }) {
+  const note = p.served
+    ? ["Already served", "text-sea-700"]
+    : p.reason === "absent"
+      ? [`Waiting for attendance · ${dayLabel(day)}`, "text-ink/60"]
+      : p.reason === "blocked"
+        ? ["Switched off by admin", "text-red-700"]
+        : p.gated && p.present
+          ? [`Present · ${dayLabel(day)}`, "text-sea-700"]
+          : p.gated
+            ? ["Switched on by admin", "text-ink/60"]
+            : null;
+  return note ? (
+    <div className={`text-[10px] truncate ${note[1]}`}>{note[0]}</div>
+  ) : null;
 }
 
 function Switch({

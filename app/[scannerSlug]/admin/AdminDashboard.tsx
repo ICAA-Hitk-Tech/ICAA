@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   FaChartPie,
   FaListCheck,
@@ -15,6 +15,7 @@ import {
   FaRightFromBracket,
   FaMagnifyingGlass,
   FaToggleOn,
+  FaRotateLeft,
 } from "react-icons/fa6";
 import type { AdminStatsData as StatsData } from "@/lib/types";
 import { SLOT_IDS } from "@/constants/2027/mealSlots";
@@ -24,6 +25,8 @@ import MealAccess from "./MealAccess";
 import AuditLog from "./AuditLog";
 import { slotLabel, time } from "./format";
 import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
+import { useToast } from "./Toasts";
+import { useConfirm } from "./Confirm";
 
 /* Mobile: one section per bottom tab (Overview / Roster / Activity / Team).
  * Desktop (lg+): KPIs + slot progress always visible, and the tabbed card
@@ -42,7 +45,12 @@ const SLOT_COLORS: Record<string, string> = {
 };
 
 
+const errText = (e: unknown) =>
+  e instanceof Error && e.message ? e.message : "Please try again.";
+
 export default function AdminDashboard({ slug }: { slug: string }) {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [stats, setStats] = useState<StatsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<AdminTab>("overview");
@@ -52,6 +60,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   const [rosterCat, setRosterCat] = useState<string>("ALL");
   const [rosterStatus, setRosterStatus] = useState<StatusFilter>("all");
   const [rosterSearch, setRosterSearch] = useState("");
+  const [undoing, setUndoing] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Lock page scroll while the phone filter sheet is open
@@ -67,7 +76,6 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   // Volunteer form
   const [newVolName, setNewVolName] = useState("");
   const [newVolPass, setNewVolPass] = useState("");
-  const [volStatus, setVolStatus] = useState<string | null>(null);
   const [creatingVol, setCreatingVol] = useState(false);
 
   const [togglingCerts, setTogglingCerts] = useState(false);
@@ -121,8 +129,9 @@ export default function AdminDashboard({ slug }: { slug: string }) {
     try {
       await postAction({ action: "set-active-slot", slot });
       await fetchStats();
+      toast.success(`${slotLabel(slot)} is now live`, "Volunteers' scanners switch to it automatically.");
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to set slot");
+      toast.error("Couldn't change the live meal", errText(err));
     } finally {
       setSettingSlot(null);
     }
@@ -131,24 +140,72 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   async function handleToggleCertificates() {
     if (!stats) return;
     const target = !stats.certificatesReleased;
-    const msg = target
-      ? "Are you sure you want to RELEASE all certificates? Participants will immediately be able to view and download their certificates."
-      : "Are you sure you want to LOCK certificates? Participants will see 'Not yet available'.";
-    if (!confirm(msg)) return;
+    const ok = await confirm(
+      target
+        ? {
+            title: "Release all certificates?",
+            message: "Every participant can immediately view and download their certificates.",
+            confirmLabel: "Release",
+          }
+        : {
+            title: "Lock certificates?",
+            message: "Participants will see 'Not yet available' until you release them again.",
+            confirmLabel: "Lock",
+            tone: "danger",
+          },
+    );
+    if (!ok) return;
     setTogglingCerts(true);
     try {
       await postAction({ action: "toggle-certificates", released: target });
       await fetchStats();
+      if (target) toast.success("Certificates released", "Participants can now view and download them.");
+      else toast.info("Certificates locked", "Participants now see 'Not yet available'.");
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Toggle failed");
+      toast.error("Couldn't change certificates", errText(err));
     } finally {
       setTogglingCerts(false);
     }
   }
 
+  /** Take back a wrongly served meal so the person can be scanned again. */
+  async function handleUndo(userId: string, name: string, slot: string) {
+    if (undoing) return;
+    const ok = await confirm({
+      title: `Undo ${slotLabel(slot)} for ${name}?`,
+      points: [
+        "Their meal goes back to not served.",
+        "They can be scanned again for this meal.",
+        "The undo is recorded in the audit trail.",
+      ],
+      confirmLabel: "Undo meal",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setUndoing(userId);
+    try {
+      const res = await fetch("/api/admin/undo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: userId, slot }),
+      });
+      if (res.status === 401) {
+        window.location.assign(loginUrl);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Undo failed");
+      await fetchStats();
+      toast.success(`Undone · ${slotLabel(slot)}`, `${name} can be scanned again.`);
+    } catch (err: unknown) {
+      toast.error("Couldn't undo", errText(err));
+    } finally {
+      setUndoing(null);
+    }
+  }
+
   async function handleCreateVolunteer(e: React.FormEvent) {
     e.preventDefault();
-    setVolStatus(null);
     setCreatingVol(true);
     try {
       const data = await postAction({
@@ -156,14 +213,12 @@ export default function AdminDashboard({ slug }: { slug: string }) {
         name: newVolName,
         password: newVolPass,
       });
-      setVolStatus(`Volunteer '${data.volunteer}' created successfully!`);
+      toast.success("Volunteer added", `@${data.volunteer} can now sign in to the scanner.`);
       setNewVolName("");
       setNewVolPass("");
       await fetchStats();
     } catch (err: unknown) {
-      setVolStatus(
-        `Error: ${err instanceof Error ? err.message : "Error creating volunteer"}`,
-      );
+      toast.error("Couldn't add volunteer", errText(err));
     } finally {
       setCreatingVol(false);
     }
@@ -228,6 +283,46 @@ export default function AdminDashboard({ slug }: { slug: string }) {
     (rosterCat !== "ALL" ? 1 : 0) + (rosterStatus !== "all" ? 1 : 0);
 
   /* ── Loading / error ────────────────────────────────── */
+  // On desktop "overview" is always on screen, so the card shows the audit trail
+  const cardTab: AdminTab = tab === "overview" ? "activity" : tab;
+
+  const dashboardReady = stats !== null; // the tab strip only exists once loaded
+
+  /** Switch section; on phones start the new section at the top. */
+  const goTo = (next: AdminTab) => {
+    if (next === tab) return;
+    setTab(next);
+    if (window.matchMedia("(max-width: 1023px)").matches && window.scrollY > 0)
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  };
+
+  // Desktop tab strip: one ink block that slides to the chosen tab
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  const tabIndicatorRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const strip = tabStripRef.current;
+    const bar = tabIndicatorRef.current;
+    if (!strip || !bar) return;
+    const place = () => {
+      const btn = strip.querySelector<HTMLElement>(`[data-tab="${cardTab}"]`);
+      if (!btn) return;
+      const first = !bar.style.width; // first placement: jump, don't slide in
+      if (first) bar.style.transition = "none";
+      bar.style.width = `${btn.offsetWidth}px`;
+      bar.style.transform = `translateX(${btn.offsetLeft}px)`;
+      if (first) requestAnimationFrame(() => (bar.style.transition = ""));
+    };
+    place();
+    const ro = new ResizeObserver(() => {
+      // Re-measure without animating (fonts loading, window resize)
+      bar.style.transition = "none";
+      place();
+      requestAnimationFrame(() => (bar.style.transition = ""));
+    });
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [cardTab, dashboardReady]);
+
   if (!stats) {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -264,8 +359,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
     { id: "access", label: "Meal Access", icon: FaToggleOn },
     { id: "volunteers", label: "Volunteers", icon: FaUsers },
   ];
-  // On desktop "overview" is always on screen, so the card shows the audit trail
-  const cardTab: AdminTab = tab === "overview" ? "activity" : tab;
+
 
 
   return (
@@ -291,7 +385,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
               download
             >
               <FaDownload className="w-3 h-3" /> Export
-              <span className="hidden sm:inline"> all slots CSV</span>
+              <span className="hidden sm:inline"> all meals (Excel)</span>
             </a>
             <button
               onClick={handleLogout}
@@ -310,7 +404,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
 
         {/* ── Overview: KPIs + slots (phones: Overview tab; desktop: always) ── */}
         <div
-          className={`space-y-6 ${tab === "overview" ? "block" : "hidden"} lg:block`}
+          className={`space-y-6 ${tab === "overview" ? "block tab-in lg:animate-none" : "hidden"} lg:block`}
         >
           {/* KPIs: phone layout */}
           <div className="sm:hidden bg-surface border-2 border-ink shadow-[4px_4px_0px_0px_var(--color-ink)]">
@@ -568,15 +662,26 @@ export default function AdminDashboard({ slug }: { slug: string }) {
           }`}
         >
           {/* Tab Nav (desktop; phones use the bottom tab bar) */}
-          <div className="hidden lg:flex border-b-2 border-ink">
+          <div
+            ref={tabStripRef}
+            role="tablist"
+            aria-label="Sections"
+            className="relative hidden lg:flex border-b-2 border-ink bg-paper"
+          >
+            <span
+              ref={tabIndicatorRef}
+              aria-hidden
+              className="absolute left-0 top-0 bottom-0 bg-ink transition-[transform,width] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:transition-none"
+            />
             {desktopTabs.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`px-5 py-3 font-mono text-xs uppercase font-bold tracking-wider border-r-2 border-ink cursor-pointer transition-colors ${
-                  cardTab === t.id
-                    ? "bg-ink text-paper"
-                    : "bg-paper text-ink hover:bg-surface"
+                data-tab={t.id}
+                role="tab"
+                aria-selected={cardTab === t.id}
+                onClick={() => goTo(t.id)}
+                className={`relative z-10 px-5 py-3 font-mono text-xs uppercase font-bold tracking-wider border-r-2 border-ink cursor-pointer transition-colors duration-200 ${
+                  cardTab === t.id ? "text-paper" : "text-ink hover:bg-ink/5"
                 }`}
               >
                 {t.label}
@@ -584,7 +689,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
             ))}
           </div>
 
-          <div className="p-4 sm:p-6">
+          <div key={cardTab} className="p-4 sm:p-6 tab-in">
             {/* ── AUDIT TRAIL ── */}
             {cardTab === "activity" && <AuditLog />}
 
@@ -694,13 +799,16 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                         <th className="p-2.5">Status</th>
                         <th className="p-2.5 hidden sm:table-cell">Claimed At</th>
                         <th className="p-2.5 hidden md:table-cell">By</th>
+                        <th className="p-2.5 text-right">
+                          <span className="sr-only">Undo</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink/20">
                       {rosterList.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={6}
+                            colSpan={7}
                             className="p-6 text-center text-ink/60 italic"
                           >
                             No participants found.
@@ -742,6 +850,8 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                                 <span className="text-sea-700 font-bold">✓ Served</span>
                               ) : p.blocked ? (
                                 <span className="text-red-700 font-bold">✕ Off</span>
+                              ) : p.absent ? (
+                                <span className="text-red-700 font-bold" title="Attendance not marked">✕ Absent</span>
                               ) : (
                                 <span className="text-ink/60">○ <span className="sm:hidden">Left</span><span className="hidden sm:inline">Remaining</span></span>
                               )}
@@ -751,6 +861,21 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                             </td>
                             <td className="p-2.5 text-ink/50 hidden md:table-cell">
                               {p.claimedBy ? `@${p.claimedBy}` : "—"}
+                            </td>
+                            <td className="py-1.5 pl-1 pr-2.5 text-right">
+                              {p.served && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUndo(p.userId, p.name, activeRosterSlot)}
+                                  disabled={undoing !== null}
+                                  title={`Undo ${slotLabel(activeRosterSlot)} for ${p.name}`}
+                                  aria-label={`Undo ${slotLabel(activeRosterSlot)} for ${p.name}`}
+                                  className="inline-flex items-center gap-1.5 h-7 px-2 border-2 border-ink bg-paper font-mono text-[10px] font-bold uppercase tracking-wider text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  <FaRotateLeft className={`w-2.5 h-2.5 ${undoing === p.userId ? "animate-spin" : ""}`} />
+                                  <span className="hidden sm:inline">{undoing === p.userId ? "Undoing" : "Undo"}</span>
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))
@@ -765,6 +890,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
             {cardTab === "access" && (
               <MealAccess
                 activeSlot={stats.activeMealSlot}
+                attendance={stats.attendance}
                 onChanged={fetchStats}
               />
             )}
@@ -824,17 +950,6 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                       {creatingVol ? "Hashing & Saving..." : "+ Add Volunteer"}
                     </button>
 
-                    {volStatus && (
-                      <p
-                        className={`font-mono text-xs p-2.5 border-2 ${
-                          volStatus.startsWith("Error")
-                            ? "bg-red-100 text-red-950 border-red-800"
-                            : "bg-sea-500/15 text-sea-700 border-sea-500"
-                        }`}
-                      >
-                        {volStatus}
-                      </p>
-                    )}
                   </form>
                 </div>
 
@@ -967,7 +1082,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
         </div>
       )}
 
-      <BottomTabBar tabs={mobileTabs} active={tab} onChange={setTab} />
+      <BottomTabBar tabs={mobileTabs} active={tab} onChange={goTo} />
     </>
   );
 }
