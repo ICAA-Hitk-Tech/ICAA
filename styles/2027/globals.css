@@ -1,48 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-
   /* ── Canvas ───────────────────────────────── */
-  --color-paper:       #F5F0E8;   /* warm off-white base          */
-  --color-surface:     #ECEAE0;   /* raised card / panel          */
-  --color-border:      #C4C0B2;   /* hard separators              */
+  --color-paper: #f5f0e8; /* warm off-white base          */
+  --color-surface: #eceae0; /* raised card / panel          */
+  --color-border: #c4c0b2; /* hard separators              */
 
   /* ── Ink ──────────────────────────────────── */
-  --color-ink:         #151510;   /* warm near-black body text    */
-  --color-ink-dim:     #4A4940;   /* secondary / captions         */
-  --color-ink-ghost:   #9A9888;   /* placeholder / disabled       */
-  --color-ink-soft:    #36352D;   /* softened text, easier on the eyes */
+  --color-ink: #151510; /* warm near-black body text    */
+  --color-ink-dim: #4a4940; /* secondary / captions         */
+  --color-ink-ghost: #9a9888; /* placeholder / disabled       */
+  --color-ink-soft: #36352d; /* softened text, easier on the eyes */
 
   /* ── Forest · Dark Greens ────────────────── */
-  --color-grove-950:   #0B2018;   /* near-black green             */
-  --color-grove-800:   #173D28;   /* very dark forest             */
-  --color-grove-600:   #235A3A;   /* primary forest green         */
-  --color-grove-400:   #38865A;   /* accessible mid-green         */
+  --color-grove-950: #0b2018; /* near-black green             */
+  --color-grove-800: #173d28; /* very dark forest             */
+  --color-grove-600: #235a3a; /* primary forest green         */
+  --color-grove-400: #38865a; /* accessible mid-green         */
 
   /* ── Sea Greens ──────────────────────────── */
-  --color-sea-700:     #1A6857;   /* deep teal-green              */
-  --color-sea-500:     #278E74;   /* sea green anchor             */
-  --color-sea-300:     #43AF92;   /* bright sea / highlights      */
+  --color-sea-700: #1a6857; /* deep teal-green              */
+  --color-sea-500: #278e74; /* sea green anchor             */
+  --color-sea-300: #43af92; /* bright sea / highlights      */
 
   /* ── Blue · Abyss ────────────────────────── */
-  --color-abyss-900:   #0B1D32;   /* near-black blue              */
-  --color-abyss-700:   #153352;   /* deep navy                    */
-  --color-abyss-500:   #1C4E7A;   /* primary blue                 */
-  --color-abyss-300:   #2B71B6;   /* link / interactive blue      */
+  --color-abyss-900: #0b1d32; /* near-black blue              */
+  --color-abyss-700: #153352; /* deep navy                    */
+  --color-abyss-500: #1c4e7a; /* primary blue                 */
+  --color-abyss-300: #2b71b6; /* link / interactive blue      */
 
   /* ── Gamboge · Chrome Yellow ─────────────── */
-  --color-gamboge:     #C68800;   /* classic gamboge pigment      */
-  --color-chrome-600:  #D99800;   /* chrome yellow mid            */
-  --color-chrome-400:  #F0AA00;   /* bright chrome accent         */
-  --color-chrome-200:  #FAC830;   /* light chrome / tag fills     */
+  --color-gamboge: #c68800; /* classic gamboge pigment      */
+  --color-chrome-600: #d99800; /* chrome yellow mid            */
+  --color-chrome-400: #f0aa00; /* bright chrome accent         */
+  --color-chrome-200: #fac830; /* light chrome / tag fills     */
 
   /* ── Semantic roles ──────────────────────── */
-  --color-brand:       var(--color-grove-600);
-  --color-cta:         var(--color-abyss-500);
-  --color-accent:      var(--color-gamboge);
-  --color-success:     var(--color-sea-500);
-  --color-warning:     var(--color-chrome-400);
-  --color-destructive: #B03A2E;
+  --color-brand: var(--color-grove-600);
+  --color-cta: var(--color-abyss-500);
+  --color-accent: var(--color-gamboge);
+  --color-success: var(--color-sea-500);
+  --color-warning: var(--color-chrome-400);
+  --color-destructive: #b03a2e;
 }
 
 @theme inline {
@@ -57,8 +56,8 @@
     color: var(--color-ink);
   }
   ::selection {
-    background-color: #235A3A;
-    color: #F5F0E8;
+    background-color: #235a3a;
+    color: #f5f0e8;
   }
 }
 
@@ -73,5 +72,59 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Admin toasts: slide in from the side, shrink the timer bar */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-motion {
+    animation: none !important;
+  }
+}
+
+/* Admin confirm dialog */
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Tab switches: the new panel fades and rises into place */
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.tab-in {
+  animation: tab-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-in {
+    animation: none;
   }
 }
