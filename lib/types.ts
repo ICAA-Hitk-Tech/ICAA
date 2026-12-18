@@ -29,7 +29,7 @@ export interface VolunteerDoc {
   _id: string;
   name: string;
   passwordHash?: string;
-  role: "volunteer" | "admin";
+  role: "volunteer";
   active: boolean;
   createdAt?: Date;
   updatedAt?: Date;
@@ -39,6 +39,8 @@ export interface SettingsDoc {
   _id: string; // "flags"
   certificatesReleased?: boolean;
   activeMealSlot?: string;
+  /** Category whose meals need attendance first (null/absent = gate off) */
+  attendanceCategory?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -50,6 +52,8 @@ export interface ScanLogDoc {
   status: string;
   userId: string;
   rawIdPrefix?: string;
+  /** "attendance" rows record attendance marking; slot then holds the day */
+  kind?: "meal" | "attendance";
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -61,6 +65,24 @@ export interface MealBlockDoc {
   userId: string;
   slot: string;
   blockedAt: Date;
+}
+
+/** Admin switched a participant ON by hand although the attendance gate
+ *  would keep them off (no attendance marked). */
+export interface MealAllowDoc {
+  _id: string; // `${slot}:${userId}`
+  userId: string;
+  slot: string;
+  allowedAt: Date;
+}
+
+/** A participant of the gate category marked present for a conference day. */
+export interface AttendanceDoc {
+  _id: string; // `${day}:${userId}`
+  userId: string;
+  day: string; // "D1"
+  markedAt: Date;
+  markedBy: string;
 }
 
 export interface LoginAttemptDoc {
@@ -79,7 +101,40 @@ export type ScanStatus =
   | "INVALID"
   | "BAD_SLOT"
   | "BLOCKED"
+  | "NO_ATTENDANCE"
   | "NETWORK";
+
+/** Results of marking attendance (POST /api/attendance). */
+export type AttendanceStatus =
+  | "PRESENT" // marked now
+  | "ALREADY_PRESENT"
+  | "NOT_GATED" // not in the attendance category: nothing to mark
+  | "NO_MEAL_DAY" // in the category, but no meal registered on that day
+  | "NO_GATE" // admin has not set an attendance category
+  | "BAD_DAY"
+  | "INVALID"
+  | "NETWORK";
+
+export interface AttendanceResult {
+  status: AttendanceStatus;
+  name?: string;
+  day?: string;
+  /** NO_MEAL_DAY: the days this person does have meals on, e.g. ["D2"] */
+  mealDays?: string[];
+  at?: string;
+  by?: string;
+}
+
+/** GET /api/attendance — what the volunteer attendance screen shows. */
+export interface AttendanceInfo {
+  category: string | null;
+  role: string | null;
+  day: string;
+  dayLabel: string;
+  /** People in the category registered for any of the day's meals */
+  expected: number;
+  present: number;
+}
 
 export interface ScanResult {
   status: ScanStatus;
@@ -106,6 +161,12 @@ export interface SearchUserResult {
   claimedSlots: string[];
   /** Slots where admin switched this participant's meal off */
   blockedSlots?: string[];
+  /** Slots still off because attendance is not marked for that day */
+  absentSlots?: string[];
+  /** Holds the attendance category */
+  gated?: boolean;
+  /** Days this participant was marked present */
+  presentDays?: string[];
 }
 
 export interface RosterEntry {
@@ -117,6 +178,8 @@ export interface RosterEntry {
   served: boolean;
   /** Meal switched off by admin for this slot */
   blocked?: boolean;
+  /** Off because attendance is not marked for the slot's day */
+  absent?: boolean;
   claimedAt?: string;
   claimedBy?: string;
 }
@@ -124,6 +187,7 @@ export interface RosterEntry {
 /** One row of the admin audit trail (GET /api/admin/logs). */
 export interface AuditLogEntry {
   _id: string;
+  kind?: "meal" | "attendance";
   ts: string;
   slot: string;
   volunteer: string;
@@ -136,10 +200,24 @@ export interface AuditLogEntry {
 export interface AuditLogPage {
   items: AuditLogEntry[];
   nextCursor: string | null;
-  counts: { total: number; ok: number; denied: number };
+  counts: {
+    total: number;
+    ok: number;
+    denied: number;
+    /** attendance rows marked present */
+    present: number;
+    /** all attendance rows */
+    attendance: number;
+  };
 }
 
 export interface AdminStatsData {
+  /** Attendance gate (null when off) with per-day expected / present counts */
+  attendance: {
+    category: string;
+    role: string;
+    days: Record<string, { expected: number; present: number }>;
+  } | null;
   totalUsers: number;
   categoryCounts: Record<string, number>;
   slotCounts: Record<string, number>;

@@ -1,6 +1,20 @@
 import { type NextRequest } from "next/server";
-import { db, type UserDoc, type ClaimDoc, type MealBlockDoc } from "@/lib/db";
-import { MEAL_BLOCKS } from "@/lib/mealAccess";
+import {
+  db,
+  type UserDoc,
+  type ClaimDoc,
+  type MealBlockDoc,
+  type MealAllowDoc,
+  type AttendanceDoc,
+} from "@/lib/db";
+import {
+  ATTENDANCE,
+  MEAL_ALLOWS,
+  MEAL_BLOCKS,
+  getGateCategory,
+  isGated,
+  slotDay,
+} from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { json } from "@/lib/http";
 import { parsePid } from "@/lib/ids";
@@ -24,6 +38,9 @@ export async function GET(req: NextRequest) {
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
   const blocks = d.collection<MealBlockDoc>(MEAL_BLOCKS);
+  const allows = d.collection<MealAllowDoc>(MEAL_ALLOWS);
+  const attendance = d.collection<AttendanceDoc>(ATTENDANCE);
+  const gate = await getGateCategory(d);
 
   const rx = new RegExp(esc(q), "i");
   const matchedUsers = await users
@@ -38,6 +55,23 @@ export async function GET(req: NextRequest) {
       const blockedSlots = (
         await blocks.find({ userId: u._id }, { projection: { slot: 1 } }).toArray()
       ).map((b) => b.slot);
+      const gated = isGated(u.PIDs, gate);
+      let presentDays: string[] = [];
+      let absentSlots: string[] = [];
+      if (gated) {
+        presentDays = (
+          await attendance.find({ userId: u._id }, { projection: { day: 1 } }).toArray()
+        ).map((a) => a.day);
+        const allowed = (
+          await allows.find({ userId: u._id }, { projection: { slot: 1 } }).toArray()
+        ).map((a) => a.slot);
+        absentSlots = (u.foodSlots ?? []).filter(
+          (s) =>
+            !blockedSlots.includes(s) &&
+            !allowed.includes(s) &&
+            !presentDays.includes(slotDay(s)),
+        );
+      }
       const roles = [
         ...new Set(
           u.PIDs.map((pid) => parsePid(pid, PID_PREFIX))
@@ -54,6 +88,9 @@ export async function GET(req: NextRequest) {
         foodSlots: u.foodSlots,
         claimedSlots,
         blockedSlots,
+        absentSlots,
+        gated,
+        presentDays,
       };
     }),
   );

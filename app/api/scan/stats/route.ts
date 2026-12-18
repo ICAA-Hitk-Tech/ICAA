@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
-import { db, type UserDoc, type ClaimDoc, type MealBlockDoc } from "@/lib/db";
-import { MEAL_BLOCKS } from "@/lib/mealAccess";
+import { db, type UserDoc, type ClaimDoc } from "@/lib/db";
+import { offForSlot, offIds } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { json } from "@/lib/http";
 import { MEAL_SLOTS } from "@/constants/2027/mealSlots";
@@ -24,15 +24,20 @@ export async function GET(req: NextRequest) {
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
 
-  const blocked = await d
-    .collection<MealBlockDoc>(MEAL_BLOCKS)
-    .countDocuments({ slot });
-  // Switched-off participants are not expected at the counter
-  const eligible = Math.max(
-    0,
-    (await users.countDocuments({ foodSlots: slot })) - blocked,
-  );
-  const claimed = await claims.countDocuments({ slot });
+  // Participants switched off (by hand or awaiting attendance) are not
+  // expected at the counter, unless they were already served.
+  const off = [...offIds(await offForSlot(d, slot))];
+  const [registered, offNotServed, claimed] = await Promise.all([
+    users.countDocuments({ foodSlots: slot }),
+    off.length
+      ? users.countDocuments({ _id: { $in: off }, foodSlots: slot })
+      : 0,
+    claims.countDocuments({ slot }),
+  ]);
+  const offServed = off.length
+    ? await claims.countDocuments({ slot, userId: { $in: off } })
+    : 0;
+  const eligible = Math.max(0, registered - offNotServed + offServed);
   const remaining = Math.max(0, eligible - claimed);
 
   return json({ slot, activeSlot, eligible, claimed, remaining });

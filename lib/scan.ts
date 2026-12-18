@@ -7,7 +7,12 @@ export type { ScanStatus, ScanResult };
 export interface ScanDeps {
   findUser(
     id: string,
-  ): Promise<{ _id: string; name: string; foodSlots: string[] } | null>;
+  ): Promise<{
+    _id: string;
+    name: string;
+    foodSlots: string[];
+    PIDs?: string[];
+  } | null>;
   /** Must throw an error with code 11000 when (userId, slot) already exists. */
   insertClaim(c: {
     userId: string;
@@ -19,8 +24,12 @@ export interface ScanDeps {
     userId: string,
     slot: string,
   ): Promise<{ claimedAt: Date; claimedBy: string } | null>;
-  /** Extra gate: admin switched this participant's meal off for the slot. */
-  isBlocked(userId: string, slot: string): Promise<boolean>;
+  /** Extra gates: "blocked" = admin switched the meal off;
+   *  "absent" = attendance category and not marked present that day. */
+  access(
+    user: { _id: string; PIDs?: string[] },
+    slot: string,
+  ): Promise<"on" | "blocked" | "absent">;
   now(): Date;
   ignoreWindow: boolean;
 }
@@ -41,8 +50,9 @@ export async function processScan(
     return { status: "WRONG_TIME", name: user.name, slot: slotDef.label };
   if (!user.foodSlots.includes(slotDef.id))
     return { status: "NOT_ELIGIBLE", name: user.name };
-  if (await deps.isBlocked(user._id, slotDef.id))
-    return { status: "BLOCKED", name: user.name };
+  const access = await deps.access(user, slotDef.id);
+  if (access === "blocked") return { status: "BLOCKED", name: user.name };
+  if (access === "absent") return { status: "NO_ATTENDANCE", name: user.name };
 
   try {
     await deps.insertClaim({

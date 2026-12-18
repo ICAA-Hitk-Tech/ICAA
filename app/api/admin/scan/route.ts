@@ -1,12 +1,6 @@
 import { z } from "zod";
-import {
-  db,
-  type UserDoc,
-  type ClaimDoc,
-  type ScanLogDoc,
-  type MealBlockDoc,
-} from "@/lib/db";
-import { MEAL_BLOCKS, blockId } from "@/lib/mealAccess";
+import { db, type UserDoc, type ClaimDoc, type ScanLogDoc } from "@/lib/db";
+import { accessFor } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { processScan, type ScanDeps } from "@/lib/scan";
 import { json, requireJson } from "@/lib/http";
@@ -35,23 +29,21 @@ export async function POST(req: Request) {
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");
   const scanLog = d.collection<ScanLogDoc>("scan_log");
-  const blocks = d.collection<MealBlockDoc>(MEAL_BLOCKS);
 
   const ignoreWindow = process.env.SCAN_IGNORE_WINDOW === "1";
 
   const deps: ScanDeps = {
     findUser: (uid) =>
-      users.findOne({ _id: uid }, { projection: { name: 1, foodSlots: 1 } }),
+      users.findOne(
+        { _id: uid },
+        { projection: { name: 1, foodSlots: 1, PIDs: 1 } },
+      ),
     insertClaim: async (c) => {
       await claims.insertOne(c);
     },
     findClaim: (userId, targetSlot) =>
       claims.findOne({ userId, slot: targetSlot }),
-    isBlocked: async (userId, targetSlot) =>
-      (await blocks.countDocuments(
-        { _id: blockId(targetSlot, userId) },
-        { limit: 1 },
-      )) > 0,
+    access: (user, targetSlot) => accessFor(d, user, targetSlot),
     now: () => new Date(),
     ignoreWindow,
   };
@@ -74,6 +66,7 @@ export async function POST(req: Request) {
     volunteer: session.name,
     slot,
     status: result.status,
+    kind: "meal",
     userId: user ? String(user._id) : "",
     ...(result.status === "INVALID"
       ? { rawIdPrefix: String(id).slice(0, 4) }
