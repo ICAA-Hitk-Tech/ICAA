@@ -73,7 +73,7 @@ const KeynoteSpeakers = () => {
             ))}
           </div>
 
-          {/* More speakers announcement banner */}
+          {/* More speakers announcement banner: hidden for now, uncomment to show again
           <div className="flex items-center gap-4 max-w-3xl mx-auto w-full border-2 border-ink bg-surface shadow-[3px_3px_0px_0px_var(--color-ink)] px-5 py-4 md:px-6 md:py-5">
             <div className="flex flex-col">
               <p className="font-serif text-sm md:text-base font-bold text-ink">
@@ -85,6 +85,7 @@ const KeynoteSpeakers = () => {
               </p>
             </div>
           </div>
+          */}
         </>
       ) : (
         <div className="min-h-32 flex flex-col items-center justify-center gap-4 p-8 text-center border-2 border-ink bg-surface shadow-[4px_4px_0px_0px_var(--color-ink)]">
