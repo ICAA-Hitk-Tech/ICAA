@@ -5,9 +5,9 @@ import BackButton from "@/components/2027/BackButton";
 import { FaArrowRight } from "react-icons/fa6";
 
 export const metadata: Metadata = {
-  title: "Keynote Speakers",
+  title: "Invited Speakers",
   description:
-    "Keynote speakers and invited lecturers at ICAA 2027 — leading researchers presenting cutting-edge work in algorithms and computation.",
+    "Invited speakers at ICAA 2027 — leading researchers presenting cutting-edge work in algorithms and computation.",
 };
 
 export default function KeynoteSpeakersPage() {
@@ -18,7 +18,7 @@ export default function KeynoteSpeakersPage() {
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <div className="flex justify-between items-center border-b-2 border-ink pb-4">
         <h1 className="text-4xl md:text-5xl lg:text-6xl font-serif font-black text-ink">
-          Keynote Speakers
+          Invited Speakers
         </h1>
         <BackButton />
       </div>
@@ -87,7 +87,7 @@ export default function KeynoteSpeakersPage() {
                         </p>
                       </div>
 
-                      {/* Keynote Talk */}
+                      {/* Invited Talk */}
                       {speaker.talkTitle && (
                         <div className="border-t border-ink/15 pt-3">
                           <p className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-ink-dim/70 mb-1.5">
@@ -129,7 +129,7 @@ export default function KeynoteSpeakersPage() {
                 Further Speakers to Be Announced Soon
               </p>
               <p className="font-sans text-xs md:text-sm text-ink-dim leading-relaxed">
-                Further keynote speakers for ICAA 2027 are being finalised and
+                Further invited speakers for ICAA 2027 are being finalised and
                 will be revealed shortly. Stay tuned for further updates.
               </p>
             </div>
@@ -141,7 +141,7 @@ export default function KeynoteSpeakersPage() {
             To be announced soon!
           </h3>
           <p className="text-ink-dim max-w-sm text-sm">
-            Our keynote speakers for ICAA 2027 will be announced shortly. Check
+            Our invited speakers for ICAA 2027 will be announced shortly. Check
             back for updates.
           </p>
         </div>

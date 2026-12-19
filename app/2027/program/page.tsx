@@ -4,7 +4,7 @@ import StubContents from "@/components/2027/StubContents";
 export const metadata: Metadata = {
   title: "Program Schedule",
   description:
-    "Full conference schedule for ICAA — session timings, keynote talks, paper presentations, and special events.",
+    "Full conference schedule for ICAA — session timings, invited talks, paper presentations, and special events.",
 };
 
 const ProgramPage = () => {
