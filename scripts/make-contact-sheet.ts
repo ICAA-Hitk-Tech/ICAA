@@ -19,7 +19,15 @@ async function main() {
   const [header, ...rows] = parseCsv(fs.readFileSync(tokenMapPath, "utf8"));
   const col = (name: string) => header.indexOf(name);
   const pidIdx = col("primary_pid");
+  const pidsIdx = col("pids");
   const nameIdx = col("name");
+  // One cell per PID: people with two roles get two cards
+  const cards = rows.flatMap((r) =>
+    (pidsIdx >= 0 ? r[pidsIdx].split(";").filter(Boolean) : [r[pidIdx]]).map((pid) => ({
+      pid,
+      name: r[nameIdx],
+    })),
+  );
 
   const pdfDoc = await PDFDocument.create();
   const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -35,8 +43,8 @@ async function main() {
   const cellWidth = pageWidth / cols;
   const cellHeight = (pageHeight - 60) / rowsPerPage;
 
-  for (let i = 0; i < rows.length; i += perPage) {
-    const pageRows = rows.slice(i, i + perPage);
+  for (let i = 0; i < cards.length; i += perPage) {
+    const pageRows = cards.slice(i, i + perPage);
     const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
     page.drawText(
@@ -51,9 +59,7 @@ async function main() {
     );
 
     for (let j = 0; j < pageRows.length; j++) {
-      const r = pageRows[j];
-      const pid = r[pidIdx];
-      const name = r[nameIdx];
+      const { pid, name } = pageRows[j];
       const pngPath = path.join(qrOutDir, `${pid}.png`);
 
       if (!fs.existsSync(pngPath)) continue;
@@ -67,6 +73,8 @@ async function main() {
       const qrPngBytes = fs.readFileSync(pngPath);
       const embeddedImage = await pdfDoc.embedPng(qrPngBytes);
 
+      // Keep the image's shape (the PID label makes it taller than wide)
+      const imgH = (qrSize * embeddedImage.height) / embeddedImage.width;
       const imgX = cellX + (cellWidth - qrSize) / 2;
       const imgY = cellY + 40;
 
@@ -74,7 +82,7 @@ async function main() {
         x: imgX,
         y: imgY,
         width: qrSize,
-        height: qrSize,
+        height: imgH,
       });
 
       page.drawText(name.length > 28 ? name.slice(0, 26) + "…" : name, {

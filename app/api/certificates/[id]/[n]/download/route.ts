@@ -3,7 +3,7 @@ import { db, type UserDoc } from "@/lib/db";
 import { ID_RE, parsePid } from "@/lib/ids";
 import { certificatesReleased } from "@/lib/flags";
 import { openDriveCertificate } from "@/lib/drive";
-import { CATEGORIES } from "@/constants/2027/categories";
+import { CATEGORIES, hasCertificate } from "@/constants/2027/categories";
 import { hit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -60,9 +60,9 @@ export async function GET(
   if (!released) return notFound();
 
   const parsed = parsePid(pid);
-  if (!parsed) return notFound();
+  if (!parsed || !hasCertificate(parsed.cat)) return notFound();
 
-  const certTitle = CATEGORIES[parsed.cat].certificate;
+  const certTitle = CATEGORIES[parsed.cat].certificate ?? "Certificate";
   const filename = `ICAA2027-${certTitle.replace(/\s+/g, "-")}.pdf`;
 
   try {

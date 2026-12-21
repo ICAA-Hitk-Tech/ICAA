@@ -4,7 +4,9 @@ import { parsePid } from "./ids";
 const csvCell = (v: string) =>
   /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 
-/** One row per person: secret id, primary PID, roles, and the QR url. */
+/** One row per person: secret id, primary PID, all PIDs, roles, and the QR url.
+ * Every PID of a person gets its own printed QR, all encoding the same url,
+ * so a second card cannot claim a second meal. */
 export function tokenMapCsv(
   users: { _id: string; name: string; PIDs: string[] }[],
   siteUrl?: string,
@@ -18,7 +20,7 @@ export function tokenMapCsv(
   const sorted = [...users].sort((a, b) =>
     (a.PIDs[0] || "").localeCompare(b.PIDs[0] || ""),
   );
-  const lines = ["id,primary_pid,name,roles,url"];
+  const lines = ["id,primary_pid,pids,name,roles,url"];
   for (const u of sorted) {
     const roles = [
       ...new Set(
@@ -31,6 +33,7 @@ export function tokenMapCsv(
       [
         u._id,
         u.PIDs[0],
+        u.PIDs.join(";"),
         csvCell(u.name),
         csvCell(roles),
         `${base}/certificates/${u._id}`,

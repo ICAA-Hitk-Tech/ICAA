@@ -44,5 +44,9 @@ data/demo/certs/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
 /reference
 /docs
+/.claude
+/data

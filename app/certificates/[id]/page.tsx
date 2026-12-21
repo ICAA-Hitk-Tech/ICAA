@@ -10,7 +10,12 @@ import {
 import { db, type UserDoc } from "@/lib/db";
 import { ID_RE, parsePid } from "@/lib/ids";
 import { certificatesReleased } from "@/lib/flags";
-import { CATEGORIES } from "@/constants/2027/categories";
+import {
+  CATEGORIES,
+  getsThankYou,
+  hasCertificate,
+} from "@/constants/2027/categories";
+import ThankYou from "./ThankYou";
 
 export const dynamic = "force-dynamic";
 
@@ -36,18 +41,36 @@ export default async function CertificatesPage({
 
   const certs = user.PIDs.map((pid, idx) => {
     const p = parsePid(pid);
-    if (!p) return null;
+    // No certificate for this category (e.g. MISC buffer passes)
+    if (!p || !hasCertificate(p.cat)) return null;
     const certEntry = user.certs?.[pid];
     const fileId =
       typeof certEntry === "string" ? certEntry : certEntry?.fileId;
     return {
       index: idx,
       pid,
-      label: CATEGORIES[p.cat].certificate,
+      label: CATEGORIES[p.cat].certificate ?? "",
       role: CATEGORIES[p.cat].role,
       ready: released && Boolean(fileId),
     };
   }).filter((c): c is NonNullable<typeof c> => c !== null);
+
+  // Keynote speakers (KNS) get a thank-you page
+  const keynote = user.PIDs.some((pid) => {
+    const p = parsePid(pid);
+    return p ? getsThankYou(p.cat) : false;
+  });
+
+  // Nothing to show (only certificate-less PIDs, e.g. MISC): no page at all
+  if (certs.length === 0 && !keynote) notFound();
+
+  if (keynote && certs.length === 0) {
+    return (
+      <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <ThankYou name={user.name} />
+      </div>
+    );
+  }
 
   const roles = [...new Set(certs.map((c) => c.role))].join(" · ");
   const readyCount = certs.filter((c) => c.ready).length;
@@ -55,6 +78,9 @@ export default async function CertificatesPage({
 
   return (
     <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 flex flex-col gap-4 sm:gap-6 font-mono">
+      {/* Keynote speaker who also holds other roles: thank them first */}
+      {keynote && <ThankYou name={user.name} />}
+
       {/* ── Technical Header / Console Bar ── */}
       <div className="border-2 border-ink bg-surface shadow-[4px_4px_0px_0px_var(--color-ink)] p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-col gap-1">
