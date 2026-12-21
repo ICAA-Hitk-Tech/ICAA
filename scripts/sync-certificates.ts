@@ -4,8 +4,14 @@
 
 import { db, type UserDoc } from "../lib/db";
 import { listDriveCertificates } from "../lib/drive";
-import { pidShape } from "../lib/ids";
-import { PID_PREFIX } from "../constants/2027/categories";
+import { parsePid, pidShape } from "../lib/ids";
+import { PID_PREFIX, hasCertificate } from "../constants/2027/categories";
+
+// Categories without certificates (e.g. MISC buffer passes) are skipped
+const getsCertificate = (pid: string) => {
+  const p = parsePid(pid);
+  return !p || hasCertificate(p.cat);
+};
 
 const DRY = process.argv.includes("--dry");
 
@@ -32,6 +38,11 @@ async function main() {
       console.log(
         `SKIP      ${f.name} (name does not match ${PID_PREFIX}_<CAT>_<3 digits>)`,
       );
+      continue;
+    }
+
+    if (!getsCertificate(pid)) {
+      console.log(`SKIP      ${f.name} (this category has no certificates)`);
       continue;
     }
 
@@ -70,7 +81,7 @@ async function main() {
   let missing = 0;
   for (const u of allUsers) {
     for (const pid of u.PIDs) {
-      if (!seenPids.has(pid)) {
+      if (!seenPids.has(pid) && getsCertificate(pid)) {
         console.log(`MISSING   ${pid} (${u.name}) has no PDF in Drive`);
         missing++;
       }
