@@ -9,24 +9,23 @@ export const QR_STYLE = {
   background: "#FFFFFF",
 
   /**
-   * One colour per category (from the ID card design): every dot and corner
-   * square of a QR is drawn in its PID's category colour. Light card colours
-   * use the darkest shade of the same hue that still scans on white.
+   * One colour per category (the year's brand colours): every dot and corner
+   * square of a QR is drawn in its PID's category colour.
    */
   categoryColors: {
-    // PROVISIONAL: AUT and ORG match the ID card design; the rest are
-    // placeholders until the card colours for these categories are decided.
-    AUT: "#235A3A", // Author: brand green
-    CMC: "#1C4E7A", // Committee Chair: deep blue
-    CPC: "#8C1C13", // Cultural Participant: maroon
-    GPC: "#278E74", // General Participant: sea green
-    ORG: "#151510", // Organiser: ink
-    REV: "#9A6500", // Reviewer: deep amber
-    SSC: "#4B3B8F", // Session Chair: indigo
-    SPC: "#1A6857", // Student Participant: deep teal-green
-    VLT: "#9A4A00", // Volunteer: burnt orange
-    KNS: "#0B4F6C", // Keynote Speaker: deep teal-blue
-    MISC: "#6B2D5C", // Miscellaneous (buffer passes): plum
+    // ICAA 2027 brand colours. These change every year: replace them with
+    // the new edition's palette (see QR_SYSTEM_GUIDE.md).
+    AUT: "#3b7b36", // Author: green
+    CMC: "#1572ec", // Committee Chair: blue
+    CPC: "#810152", // Cultural Participant: magenta-maroon
+    GPC: "#9e6d0d", // General Participant: dark gold
+    ORG: "#0f188c", // Organiser: navy
+    REV: "#a55a21", // Reviewer: brown
+    SSC: "#681eb2", // Session Chair: purple
+    SPC: "#e52e3a", // Student Participant: red
+    VLT: "#178a82", // Volunteer: teal
+    KNS: "#681eb2", // Keynote Speaker: purple (same as Session Chair, intended)
+    MISC: "#810152", // Miscellaneous (buffer passes)
   },
   /** Used if a PID has no known category. */
   fallbackColor: "#151510",
