@@ -7,7 +7,7 @@ export const CATEGORIES = {
   CMC: { role: "Committee Chair", certificate: "Certificate of Distinction" },
   CPC: { role: "Cultural Participant", certificate: "Certificate of Acknowledgment" },
   GPC: { role: "General Participant", certificate: "Certificate of Appreciation" },
-  ORG: { role: "OrganiZer", certificate: "Certificate of Appreciation" },
+  ORG: { role: "Organizer", certificate: "Certificate of Appreciation" },
   REV: { role: "Reviewer", certificate: "Certificate of Distinction" },
   SSC: { role: "Session Chair", certificate: "Certificate of Distinction" },
   SPC: { role: "Student Participant", certificate: "Certificate of Appreciation" },
