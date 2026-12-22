@@ -1,6 +1,12 @@
 import { CATEGORIES, PID_PREFIX } from "../constants/2027/categories";
 import { parsePid } from "./ids";
 
+/** Where a PID's QR lives inside out/qrs: grouped by category,
+ * e.g. "AUT/ICAA27_AUT_001.png". Forward slash so it also reads well in CSVs. */
+export function qrFile(pid: string): string {
+  return `${parsePid(pid)?.cat ?? "OTHER"}/${pid}.png`;
+}
+
 const csvCell = (v: string) =>
   /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 

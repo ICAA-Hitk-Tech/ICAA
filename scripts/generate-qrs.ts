@@ -1,4 +1,5 @@
-// Generates one QR per PID from out/token_map.csv into out/qrs/<PID>.png.
+// Generates one QR per PID from out/token_map.csv into
+// out/qrs/<CATEGORY>/<PID>.png, one folder per category.
 // A person with several PIDs (e.g. ORG_002 and VLT_002) gets one QR per PID,
 // and every one of them encodes the same secret code, so meals are still
 // claimed once per person whichever card is scanned.
@@ -9,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseCsv } from "../lib/master";
+import { qrFile } from "../lib/tokenmap";
 import { renderQr, styleProblems } from "../lib/qrImage";
 import { QR_STYLE } from "../constants/2027/qrStyle";
 
@@ -47,16 +49,23 @@ async function main() {
   const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const cards = ["pid,name,roles,qr_file,same_person_as"];
   let count = 0;
+  const perFolder: Record<string, number> = {};
 
   for (const r of rows) {
     const url = r[urlIdx];
     const pids = pidsIdx >= 0 ? r[pidsIdx].split(";").filter(Boolean) : [r[pidIdx]];
     for (const pid of pids) {
-      fs.writeFileSync(path.join(qrOutDir, `${pid}.png`), await renderQr(url, pid, logo));
+      const file = qrFile(pid);
+      const folder = path.dirname(file);
+      fs.mkdirSync(path.join(qrOutDir, folder), { recursive: true });
+      fs.writeFileSync(path.join(qrOutDir, file), await renderQr(url, pid, logo));
+      // Drop the copy from before QRs were grouped, so no old image is printed
+      fs.rmSync(path.join(qrOutDir, `${pid}.png`), { force: true });
+      perFolder[folder] = (perFolder[folder] ?? 0) + 1;
       count++;
       cards.push(
         [pid, r[nameIdx], r[rolesIdx]].map(cell).join(",") +
-          `,${pid}.png,${cell(pids.filter((p) => p !== pid).join("; "))}`,
+          `,${file},${cell(pids.filter((p) => p !== pid).join("; "))}`,
       );
     }
   }
@@ -66,6 +75,7 @@ async function main() {
   fs.writeFileSync(designerCsvPath, cards.join("\n") + "\n");
 
   console.log(`Generated ${count} QR codes for ${rows.length} people in ${qrOutDir}`);
+  for (const [folder, n] of Object.entries(perFolder).sort()) console.log(`  ${folder}/  ${n}`);
   console.log(`Generated designer handoff sheet: ${designerCsvPath}`);
   process.exit(0);
 }
