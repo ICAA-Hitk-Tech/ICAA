@@ -51,7 +51,9 @@ async function main() {
 
     const qrDir = path.join("out", "qrs");
     if (fs.existsSync(qrDir)) {
-      const pngs = fs.readdirSync(qrDir).filter((f) => f.endsWith(".png"));
+      const pngs = fs
+        .readdirSync(qrDir, { recursive: true, encoding: "utf8" })
+        .filter((f) => f.endsWith(".png"));
       if (pngs.length >= rows.length && rows.length > 0) {
         pass(`QR images generated: ${pngs.length} PNGs available in out/qrs`);
       } else {

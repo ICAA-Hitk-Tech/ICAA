@@ -7,6 +7,7 @@ import path from "node:path";
 import sharp from "sharp";
 import jsQR from "jsqr";
 import { parseCsv } from "../lib/master";
+import { qrFile } from "../lib/tokenmap";
 
 async function decodeQr(filePath: string, width?: number): Promise<string | null> {
   let img = sharp(filePath);
@@ -48,16 +49,16 @@ async function main() {
    const pids = pidsIdx >= 0 ? r[pidsIdx].split(";").filter(Boolean) : [r[pidIdx]];
    for (const pid of pids) {
     const expectedUrl = r[urlIdx];
-    const qrFile = path.join(qrOutDir, `${pid}.png`);
+    const file = path.join(qrOutDir, qrFile(pid));
 
-    if (!fs.existsSync(qrFile)) {
-      console.error(`FAIL: Missing QR file for ${pid} at ${qrFile}`);
+    if (!fs.existsSync(file)) {
+      console.error(`FAIL: Missing QR file for ${pid} at ${file}`);
       failed++;
       continue;
     }
 
     try {
-      const reads = await Promise.all(SIZES.map((w) => decodeQr(qrFile, w)));
+      const reads = await Promise.all(SIZES.map((w) => decodeQr(file, w)));
       const right = reads.filter((d) => d === expectedUrl).length;
       const wrong = reads.find((d) => d !== null && d !== expectedUrl);
       if (!wrong && right >= 2) {

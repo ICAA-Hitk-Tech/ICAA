@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { parseCsv } from "../lib/master";
+import { qrFile } from "../lib/tokenmap";
 
 const CM = 28.3465;
 
@@ -60,7 +61,7 @@ async function main() {
 
     for (let j = 0; j < pageRows.length; j++) {
       const { pid, name } = pageRows[j];
-      const pngPath = path.join(qrOutDir, `${pid}.png`);
+      const pngPath = path.join(qrOutDir, qrFile(pid));
 
       if (!fs.existsSync(pngPath)) continue;
 

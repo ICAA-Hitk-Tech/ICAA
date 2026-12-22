@@ -35,7 +35,7 @@ function DesktopDropdown({
       onMouseLeave={() => setOpen(false)}
     >
       <button
-        className="relative text-sm font-bold uppercase tracking-widest text-ink flex items-center gap-1 group focus:outline-none cursor-pointer"
+        className="relative text-[13px] tracking-wide min-[1400px]:text-sm min-[1400px]:tracking-widest whitespace-nowrap font-bold uppercase text-ink flex items-center gap-1 group focus:outline-none cursor-pointer"
         onClick={() => setOpen((v) => !v)}
       >
         <span className="relative after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-0 after:bg-grove-600 after:transition-all after:duration-200 group-hover:after:w-full">
@@ -325,8 +325,8 @@ const Navbar = () => {
           </a>
         </div>
 
-        {/* Desktop nav */}
-        <div className="hidden lg:flex items-center gap-6 z-20">
+        {/* Desktop nav: needs 1280px, below that the hamburger menu is used */}
+        <div className="hidden xl:flex items-center gap-5 min-[1400px]:gap-6 z-20">
           {navItems.map((item, idx) =>
             item.children ? (
               <DesktopDropdown
@@ -337,7 +337,7 @@ const Navbar = () => {
               <Link
                 key={idx}
                 href={item.href!}
-                className="relative text-sm font-bold uppercase tracking-widest text-ink group focus:outline-none"
+                className="relative text-[13px] tracking-wide min-[1400px]:text-sm min-[1400px]:tracking-widest whitespace-nowrap font-bold uppercase text-ink group focus:outline-none"
               >
                 <span className="relative after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-0 after:bg-grove-600 after:transition-all after:duration-200 group-hover:after:w-full">
                   {item.label}
@@ -353,7 +353,7 @@ const Navbar = () => {
         </div>
 
         {/* Mobile: hamburger */}
-        <div className="lg:hidden flex items-center gap-3">
+        <div className="xl:hidden flex items-center gap-3">
           <button
             className="flex items-center text-ink focus:outline-none cursor-pointer"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -388,7 +388,7 @@ const Navbar = () => {
 
       {/* Mobile menu */}
       {isMenuOpen && (
-        <div className="absolute top-full left-0 w-full lg:hidden bg-paper border-b-2 border-ink z-20 shadow-[0_4px_0px_0px_var(--color-ink)]">
+        <div className="absolute top-full left-0 w-full xl:hidden max-h-[calc(100dvh-5rem)] overflow-y-auto bg-paper border-b-2 border-ink z-20 shadow-[0_4px_0px_0px_var(--color-ink)]">
           <ul className="flex flex-col">
             {navItems.map((item, idx) => (
               <MobileAccordion
