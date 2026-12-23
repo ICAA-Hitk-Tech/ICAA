@@ -21,7 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       path: `/${ACTIVE_YEAR}/program`,
       changeFrequency: "weekly" as const,
       priority: 0.85,
-      lastModified: new Date("2026-06-15"),
+      lastModified: new Date("2026-12-23"),
     },
     {
       path: `/${ACTIVE_YEAR}/callforpapers`,
