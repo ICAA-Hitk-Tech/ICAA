@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: SITE_URL || "https://icaa.co.in",
     siteName: `ICAA ${ACTIVE_YEAR}`,
-    images: [{ url: images.hero, width: 1200, height: 630, alt: `ICAA ${ACTIVE_YEAR} hero image` }],
+    images: [{ url: images.og_image, width: 1200, height: 630, alt: `ICAA ${ACTIVE_YEAR} hero image` }],
     locale: "en_US",
     type: "website",
   },
@@ -67,7 +67,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `International Conference on Applied Algorithms (ICAA) ${ACTIVE_YEAR}`,
     description: DESCRIPTION,
-    images: [images.hero],
+    images: [images.og_image],
   },
   verification: {
     google: GOOGLE_VERIFICATION_TOKEN,
