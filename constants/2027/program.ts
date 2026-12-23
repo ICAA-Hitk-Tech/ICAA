@@ -33,6 +33,8 @@ export type ProgramItem =
   | {
       kind: "talk";
       type: "Keynote Session" | "Plenary Session";
+      /** Set only for talks given online; adds an "Online" tag. */
+      mode?: "Online";
       start: string;
       end: string;
       title: string;
@@ -161,6 +163,7 @@ export const PROGRAM: ProgramDay[] = [
       {
         kind: "talk",
         type: "Plenary Session",
+        mode: "Online",
         start: "02:20 PM",
         end: "03:05 PM",
         title:
@@ -252,6 +255,7 @@ export const PROGRAM: ProgramDay[] = [
       {
         kind: "talk",
         type: "Plenary Session",
+        mode: "Online",
         start: "09:45 AM",
         end: "10:30 AM",
         title: "Predictive Outage Mitigation using An Autonomous Framework",
