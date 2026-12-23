@@ -155,10 +155,10 @@ export const TalkRow = ({ item }: { item: Item<"talk"> }) => {
   const photo = KEYNOTE_SPEAKERS.find((s) => item.speaker.endsWith(s.name))?.image;
   return (
     <Row
-      node={<Diamond color="bg-abyss-500" />}
+      node={<Diamond color="bg-abyss-700" />}
       time={timeRange(item.start, item.end)}
       aside={
-        <p className="text-[13px] font-bold text-abyss-500">{item.type}</p>
+        <p className="text-[13px] font-bold text-abyss-700">{item.type}</p>
       }
     >
       <article className="bg-surface px-3.5 py-4 md:p-5 mt-1 md:-mt-4">
@@ -222,11 +222,11 @@ export const TechnicalRow = ({ item }: { item: Item<"technical"> }) => {
   return (
     <article>
       <Row
-        node={<Diamond color={online ? "bg-sea-300" : "bg-grove-600"} />}
+        node={<Diamond color={online ? "bg-abyss-300" : "bg-grove-400"} />}
         time={timeRange(start, end)}
         aside={
           <p
-            className={`text-[13px] font-bold ${online ? "text-sea-700" : "text-grove-600"}`}
+            className={`text-[13px] font-bold ${online ? "text-abyss-300" : "text-grove-600"}`}
           >
             {item.mode}
           </p>
