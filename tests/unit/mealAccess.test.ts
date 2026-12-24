@@ -42,26 +42,26 @@ describe("conference days", () => {
 
 describe("attendance category", () => {
   it("knows the configured categories", () => {
-    expect(isCategory("SPK")).toBe(true);
+    expect(isCategory("KNS")).toBe(true);
     expect(isCategory("XYZ")).toBe(false);
     expect(isCategory(null)).toBe(false);
   });
 
   it("gates anyone holding the category in any PID", () => {
-    expect(isGated(["ICAA27_SPK_001"], "SPK")).toBe(true);
-    expect(isGated(["ICAA27_AUT_001", "ICAA27_SPK_002"], "SPK")).toBe(true);
-    expect(isGated(["ICAA27_AUT_001"], "SPK")).toBe(false);
-    expect(isGated(["ICAA27_SPK_001"], null)).toBe(false);
-    expect(isGated(undefined, "SPK")).toBe(false);
+    expect(isGated(["ICAA27_KNS_001"], "KNS")).toBe(true);
+    expect(isGated(["ICAA27_AUT_001", "ICAA27_KNS_002"], "KNS")).toBe(true);
+    expect(isGated(["ICAA27_AUT_001"], "KNS")).toBe(false);
+    expect(isGated(["ICAA27_KNS_001"], null)).toBe(false);
+    expect(isGated(undefined, "KNS")).toBe(false);
     // malformed PID never counts
-    expect(isGated(["ICAA27_SPK_1"], "SPK")).toBe(false);
+    expect(isGated(["ICAA27_KNS_1"], "KNS")).toBe(false);
   });
 
   it("matches PIDs of exactly that category in the database filter", () => {
-    const rx = categoryPidRegex("SPK");
-    expect(rx.test("ICAA27_SPK_123")).toBe(true);
-    expect(rx.test("ICAA27_SPKX_123")).toBe(false);
-    expect(rx.test("ICAA27_ATT_123")).toBe(false);
-    expect(rx.test("XICAA27_SPK_123")).toBe(false);
+    const rx = categoryPidRegex("KNS");
+    expect(rx.test("ICAA27_KNS_123")).toBe(true);
+    expect(rx.test("ICAA27_KNSX_123")).toBe(false);
+    expect(rx.test("ICAA27_GPC_123")).toBe(false);
+    expect(rx.test("XICAA27_KNS_123")).toBe(false);
   });
 });

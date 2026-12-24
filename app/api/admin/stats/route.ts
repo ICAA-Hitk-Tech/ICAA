@@ -62,9 +62,10 @@ export async function GET() {
 
   // 6. Settings (certificate release status & active meal slot)
   const settingsDoc = await db
-    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string; attendanceCategory?: string | null }>("settings")
+    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string; attendanceCategory?: string | null; adminLinkVisible?: boolean }>("settings")
     .findOne({ _id: "flags" });
   const certificatesReleased = Boolean(settingsDoc?.certificatesReleased);
+  const adminLinkVisible = settingsDoc?.adminLinkVisible === true;
   const activeMealSlot = settingsDoc?.activeMealSlot || "D1_LUNCH";
 
   // 7. Attendance gate summary per day
@@ -151,6 +152,7 @@ export async function GET() {
     slotCounts,
     eligiblePerSlot,
     certificatesReleased,
+    adminLinkVisible,
     activeMealSlot,
     volunteers,
     roster,
@@ -180,6 +182,21 @@ export async function POST(req: NextRequest) {
         { upsert: true },
       );
     return NextResponse.json({ ok: true, certificatesReleased: currentState });
+  }
+
+  if (body.action === "set-admin-link") {
+    const { visible } = body;
+    if (typeof visible !== "boolean") {
+      return NextResponse.json({ error: "Invalid value" }, { status: 400 });
+    }
+    await db
+      .collection<{ _id: string; adminLinkVisible?: boolean; updatedAt?: Date }>("settings")
+      .updateOne(
+        { _id: "flags" },
+        { $set: { adminLinkVisible: visible, updatedAt: new Date() } },
+        { upsert: true },
+      );
+    return NextResponse.json({ ok: true, adminLinkVisible: visible });
   }
 
   if (body.action === "set-active-slot") {

@@ -81,7 +81,7 @@ describe("switching one participant off and on", () => {
 
   it("volunteer search shows the meal as turned off", async () => {
     await setAccess(admin, "D2_LUNCH", P.att._id, false);
-    const [u] = (await get("/api/admin/search?q=ICAA27_ATT_901", vol)).body;
+    const [u] = (await get("/api/admin/search?q=ICAA27_GPC_901", vol)).body;
     expect(u.blockedSlots).toEqual(["D2_LUNCH"]);
   });
 });

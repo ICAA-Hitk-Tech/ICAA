@@ -8,6 +8,14 @@ export async function certificatesReleased(): Promise<boolean> {
   return Boolean(s?.certificatesReleased);
 }
 
+/** Is "Member Login" shown in the public footer? */
+export async function adminLinkVisible(): Promise<boolean> {
+  const s = await (await db())
+    .collection<SettingsDoc>("settings")
+    .findOne({ _id: "flags" });
+  return s?.adminLinkVisible === true;
+}
+
 export async function getActiveMealSlot(): Promise<string> {
   const s = await (await db())
     .collection<SettingsDoc>("settings")

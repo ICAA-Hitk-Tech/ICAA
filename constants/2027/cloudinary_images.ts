@@ -66,5 +66,5 @@ export const images = {
   teramo:
     "https://res.cloudinary.com/dvapbwk7l/image/upload/v1788255261/teramo_wxtrdv.jpg",
   og_image:
-    "https://res.cloudinary.com/dvapbwk7l/image/upload/v1798044576/Final_Copy_Banner_s9qfha.png",
+    "https://res.cloudinary.com/dvapbwk7l/image/upload/c_fill,w_1200,h_630,q_auto,f_jpg/v1798044576/Final_Copy_Banner_s9qfha.png",
 };

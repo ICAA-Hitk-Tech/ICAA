@@ -42,15 +42,15 @@ export const VOL_PREFIX = "e2e-";
 
 /** Test participants. PIDs use numbers 9xx so they never clash with real ones. */
 export const P = {
-  att: { _id: uid(1), name: "E2E Asha Attendee", PIDs: ["ICAA27_ATT_901"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
-  spk: { _id: uid(2), name: "E2E Sunil Speaker", PIDs: ["ICAA27_SPK_902"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
-  // Primary category AUT, but also a speaker: must be gated when the gate is SPK
-  autSpk: { _id: uid(3), name: "E2E Mira Author-Speaker", PIDs: ["ICAA27_AUT_903", "ICAA27_SPK_904"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
-  d1Only: { _id: uid(4), name: "E2E Dev Dayone", PIDs: ["ICAA27_ATT_905"], foodSlots: ["D1_LUNCH"] },
-  spkD2: { _id: uid(5), name: "E2E Rina Speaker Daytwo", PIDs: ["ICAA27_SPK_906"], foodSlots: ["D2_LUNCH", "D2_DINNER"] },
+  att: { _id: uid(1), name: "E2E Asha Attendee", PIDs: ["ICAA27_GPC_901"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
+  spk: { _id: uid(2), name: "E2E Sunil Speaker", PIDs: ["ICAA27_KNS_902"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
+  // Primary category AUT, but also a speaker: must be gated when the gate is KNS
+  autSpk: { _id: uid(3), name: "E2E Mira Author-Speaker", PIDs: ["ICAA27_AUT_903", "ICAA27_KNS_904"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
+  d1Only: { _id: uid(4), name: "E2E Dev Dayone", PIDs: ["ICAA27_GPC_905"], foodSlots: ["D1_LUNCH"] },
+  spkD2: { _id: uid(5), name: "E2E Rina Speaker Daytwo", PIDs: ["ICAA27_KNS_906"], foodSlots: ["D2_LUNCH", "D2_DINNER"] },
   vlt: { _id: uid(6), name: "E2E Vik Volunteer", PIDs: ["ICAA27_VLT_907"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
   // Used only by the concurrency test
-  race: { _id: uid(7), name: "E2E Raj Race", PIDs: ["ICAA27_ATT_908"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
+  race: { _id: uid(7), name: "E2E Raj Race", PIDs: ["ICAA27_GPC_908"], foodSlots: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"] },
   // Odd characters in the name, for search escaping
   odd: { _id: uid(8), name: "E2E O'Neil (Dr.) [Test]+", PIDs: ["ICAA27_ORG_999"], foodSlots: ["D1_LUNCH"] },
 } as const;

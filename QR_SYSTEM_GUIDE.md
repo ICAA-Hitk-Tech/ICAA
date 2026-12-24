@@ -5,6 +5,20 @@ QR codes, the volunteer scanner, the admin dashboard, the attendance gate and
 certificates. Read it top to bottom once and you should be able to run and
 maintain the whole thing.
 
+For the project as a whole see [README.md](./README.md); for the workflow and
+launching a new year see [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+| I want to… | Read |
+|---|---|
+| Understand the system | §1 to §3 |
+| Set it up, or add participants | §4 to §7 |
+| Run meals and attendance | §8 to §11, and the checklist in §18 |
+| Print, replace or restyle QR codes | §12, §13 |
+| Publish certificates | §14 |
+| Change the code | §3, §16, §17, §21 |
+| Move to a new edition | §20 |
+| Fix a problem | §19, §22 |
+
 ---
 
 ## 1. The idea in one minute
@@ -45,7 +59,7 @@ What happens when the QR is scanned:
 | **Slot / meal** | One meal: `D1_LUNCH`, `D2_LUNCH`, `D2_DINNER`, `D3_LUNCH` (`constants/2027/mealSlots.ts`). Each has a serving window in IST. |
 | **Day** | `D1`, `D2`, `D3`. A day opens all of its slots (Day 2 = lunch **and** dinner). |
 | **Live meal** | The one slot volunteers scan for right now. Set by the admin. |
-| **Attendance gate** | Optional rule: one chosen category must be marked present each day before they can eat that day. See §9. |
+| **Attendance gate** | Optional rule: one chosen category must be marked present each day before they can eat that day. See §10. |
 
 ---
 
@@ -74,13 +88,20 @@ lib/tokenmap.ts                   writes the token map
 lib/scan.ts                       the meal decision (OK / refused, and why)
 lib/mealAccess.ts                 on/off rules: manual switches + attendance gate
 lib/auth.ts, lib/http.ts          volunteer and admin sessions
+lib/reissue.ts                    lost card: new code, everything moved to it
 lib/scannerSlug.ts                matches the secret staff URL
 lib/xlsx.ts                       writes the Excel export
+lib/flags.ts                      reads the settings (live meal, certificates, Member Login)
+lib/db.ts, lib/models/            database connection and indexes
+lib/types.ts                      shape of every database document and API answer
 
 app/[scannerSlug]/                staff app: Scanner.tsx, login/, admin/
+app/[scannerSlug]/admin/          the dashboard, one file per section (§21)
 app/api/admin/*                   scan, undo, search, stats, logs, meal-access, export, login
 app/api/attendance/route.ts       attendance info + mark present
+app/api/member-link/route.ts      tells the footer whether to show Member Login
 app/certificates/[id]/            public certificate page
+app/manifest.webmanifest/, public/sw.js   make the staff app installable on phones
 tests/unit, tests/e2e             automated tests
 out/                              generated files (git-ignored, keep it safe)
 ```
@@ -96,7 +117,7 @@ All scripts read `.env` in the project root (`tsx --env-file=.env`).
 | `MONGODB_URI` | MongoDB connection string | `mongodb+srv://user:pass@cluster.mongodb.net/` |
 | `MONGODB_DB` | Database name | `icaa` |
 | `SITE_URL` | Base URL written into every QR. **Set the real one before generating QRs to print.** | `https://icaa.co.in` |
-| `SCANNER_SLUG` | Secret path of the staff app. Letters, digits and `-` are safest (characters like `=` must be URL-encoded; the app handles it, but avoid them). | `vol-QtqNJA` → scanner `/vol-QtqNJA`, admin `/vol-QtqNJA/admin` |
+| `SCANNER_SLUG` | Secret path of the staff app. Letters, digits and `-` are safest (characters like `=` must be URL-encoded; the app handles it, but avoid them). | `vol-x7Kp2m` → scanner `/vol-x7Kp2m`, admin `/vol-x7Kp2m/admin` |
 | `AUTH_SECRET` | Signs the session cookies (32+ random chars) | `openssl rand -hex 32` |
 | `ADMIN_MASTER_KEY` | The one password for the admin dashboard | long random string |
 | `DRIVE_FOLDER_ID` | Google Drive folder with `<PID>.pdf` certificates | `1AbC…` |
@@ -252,7 +273,7 @@ strongest to weakest:
 | Day 3 | Day 3 · Lunch |
 
 The category setting stays the same for the whole conference, but attendance
-does not carry over: a Speaker marked on Day 1 is off again on Day 2 until
+does not carry over: an Author marked on Day 1 is off again on Day 2 until
 marked on Day 2.
 
 ### 10.2 Which day a scan marks
@@ -265,7 +286,7 @@ The server decides, never the phone (`attendanceDay` in `lib/mealAccess.ts`):
 2. **On any other date** (before the event, testing on staging): the day of
    the **live meal**. Set Day 2 · Dinner live to test Day 2.
 
-The scanner shows the day in its header ("Day 2 · Speaker present 4/38") and
+The scanner shows the day in its header ("Day 2 · Author present 4/38") and
 refreshes it every 20 seconds.
 
 ### 10.3 Marking attendance (volunteer scanner → Attendance mode)
@@ -304,6 +325,7 @@ the system "reduce motion" setting).
 | Section | What you can do |
 |---|---|
 | **Overview** | Registered, volunteers, meals served, per-category counts. **Certificates** release/lock. Per-meal headcount bars and **Set active** (the live meal). |
+| **Member Login on the website** (in Overview) | Switch that shows or hides a small **Member Login** link in the footer's bottom bar, for staff who can't use the secret address. On: it opens `/<SCANNER_SLUG>` (sign-in still needed; the Admin tab takes the master key). Off: the link is gone. The secret address works either way. Off by default; changes show within about 30 s. |
 | **Meal Roster** | Who is served / remaining for a meal, filtered by category, status, name or PID, with an **Export CSV** button. **Undo** on served rows (admin only, asks for confirmation, logged as `UNDONE` by `admin`). |
 | **Meal Access** | §10. |
 | **Audit Trail** | Every scan and attendance mark, live, loads more on scroll; filter by meal, result and name. |
@@ -336,19 +358,8 @@ Generated by `lib/qrImage.ts`, styled from `constants/2027/qrStyle.ts`:
 Each category's colour is set in `categoryColors` in
 `constants/2027/qrStyle.ts`.
 
-**The colours are the 2027 brand colours, and they change every year.** Each
-edition of ICAA has its own brand palette, so the values in `qrStyle.ts` are
-only right for ICAA 2027. For a new edition:
-
-1. Copy `constants/2027/` to the new year's folder (e.g. `constants/2028/`)
-   and point the imports at it.
-2. Replace every value in `categoryColors` with that year's brand colours, and
-   update the comment next to each one.
-3. Change `logoPath` if the logo changes too, and `PID_PREFIX` in
-   `categories.ts` (e.g. `ICAA28`).
-4. Run `npm run generate-qrs`. It refuses any colour too light to scan
-   (contrast below 4 against white); use a darker shade of that colour.
-5. Run `npm run verify-qrs` before sending anything to print.
+**The colours are the 2027 brand colours, and they change every year.** For a new
+edition, replace every value in that year's `qrStyle.ts` (§20).
 
 **Adding a category** takes two files: a line in `categories.ts` (role name and
 certificate title, or `null` for none) and a colour in `qrStyle.ts`. Forgetting
@@ -378,15 +389,11 @@ Mono); if they are not installed on the PC that generates, Consolas is used.
 npm run admin reissue ICAA27_ORG_002
 ```
 
-Gives the person a **new secret code** and moves their meals already served
-to it. Because all of a person's cards share one code, **every card of that
+Gives the person a **new secret code** and moves everything recorded for them to
+it: meals served, attendance, manual on/off switches and scan history. It either
+completes fully or changes nothing (`lib/reissue.ts`). Because all of a person's cards share one code, **every card of that
 person stops working** (both ORG and REV for Pallavi). Re-run
 `npm run seed && npm run generate-qrs` and reprint all of their cards.
-
-Known gap: reissue moves only `meal_claims`. Attendance marks and manual
-on/off switches stay on the old code, so after a reissue mark the person
-present again and re-apply any manual switch. Old audit-trail lines also stay
-under the old code.
 
 ---
 
@@ -413,7 +420,7 @@ If someone holds MISC plus another category, only the other certificate is
 shown. `sync-certs` skips MISC PDFs and never reports MISC PIDs as missing.
 
 The page a QR opens is per **person**: it lists every PID's certificate.
-Either of Pallavi's cards shows both her Organiser and Volunteer certificates.
+Either of Pallavi's cards shows both her Organizer and Reviewer certificates.
 Before release, the page says "Not yet available".
 
 ---
@@ -440,13 +447,14 @@ npm run preflight                          # health check before the event
 | `volunteers` | volunteer login | hashed password (scrypt), `active` |
 | `meal_claims` | meal served | unique on (userId, slot) |
 | `scan_log` | scan / attendance mark / undo | the audit trail |
-| `settings` | one doc `_id: "flags"` | `activeMealSlot`, `certificatesReleased`, `attendanceCategory` |
+| `settings` | one doc `_id: "flags"` | `activeMealSlot`, `certificatesReleased`, `attendanceCategory`, `adminLinkVisible` |
 | `meal_blocks` | manual OFF | `_id` = `<slot>:<userId>` |
 | `meal_allows` | manual ON | `_id` = `<slot>:<userId>` |
 | `attendance` | person present on a day | `_id` = `<day>:<userId>` |
 | `login_attempts` | rate-limit window | |
 
-Indexes are created by `npm run seed`. Starting over on staging = drop the
+`users`, `volunteers`, `scan_log` and `login_attempts` also hold the indexes
+listed in `lib/models/`. They are created by `npm run seed`. Starting over on staging = drop the
 database, then follow §6 again (everyone gets **new** codes, so old test
 prints stop working; recreate a volunteer and set the live meal again).
 
@@ -462,7 +470,7 @@ npm run lint
 ```
 
 The e2e suite (sign-in, scanning, meal access, attendance gate, dashboard,
-exports) creates its own temporary participants (`_id` prefix `0e2e`), restores
+exports, reissue) creates its own temporary participants (`_id` prefix `0e2e`), restores
 the settings it changed and deletes everything it made. Point it elsewhere with
 `E2E_BASE_URL`.
 
@@ -490,11 +498,154 @@ people get QRs too.
 4. `npm run preflight`.
 5. Each meal: admin sets the live meal. If the attendance gate is on, the
    attendance desk marks the gated category before the meal opens.
-6. After the event: `npm run sync-certs`, then release certificates.
+6. If some staff cannot use the secret address, switch on **Member Login on the
+   website** (§11) for the event days.
+7. After the event: `npm run sync-certs`, then release certificates. Switch
+   Member Login off, and change `SCANNER_SLUG` (§19).
 
 ---
 
-## 19. Troubleshooting
+## 19. Security notes
+
+- **The secret address is only a convenience.** It keeps the staff pages out of
+  sight, but the logins are what protect them. Use a strong `ADMIN_MASTER_KEY`
+  and long volunteer passwords.
+- **The address can be found.** `/manifest.webmanifest`, which makes the staff
+  app installable, is public and contains it. It is also given out while
+  **Member Login on the website** is on. Change `SCANNER_SLUG` after each event,
+  then redeploy.
+- **Changing `SCANNER_SLUG`** does not affect printed QR codes. Staff need the new
+  address, and anyone who installed the app must install it again.
+- **Changing `AUTH_SECRET`** signs everyone out at once. Use it if a staff phone is
+  lost during the event.
+- **`out/token_map.csv` is the most sensitive file.** Anyone holding a secret code
+  can open that person's certificate page.
+- **Search engines:** the staff and certificate pages are marked `noindex` and are
+  not in the sitemap. Do not list the secret address in `robots.txt`, because
+  that file is public.
+- **Every admin endpoint checks the session on the server.** Keep it that way when
+  adding one (§21).
+
+---
+
+## 20. Moving to a new edition
+
+The system serves **one edition at a time**. After these steps, QR codes and
+certificate pages from the old edition open a 404, so agree the date with the
+organisers first. The website moves separately: see
+[CONTRIBUTING.md, section 5](./CONTRIBUTING.md#5-launching-a-new-year). Its
+stage A creates the `constants/2028/` folder used below.
+
+This example moves from 2027 to 2028. Use Git Bash on Windows.
+
+1. **Keep the old data.** Back up the 2027 database, `data/master.csv` and `out/`.
+2. **Set up `constants/2028/`:**
+   - `categories.ts`: `PID_PREFIX = "ICAA28"`, and any category changes.
+   - `mealSlots.ts`: the new meals, dates and times. Slot ids must look like
+     `D1_LUNCH`, because the part before `_` is the day.
+   - `qrStyle.ts`: the new brand colours, and `logoPath` if the logo changed.
+3. **Point the shared code at 2028:**
+
+   ```bash
+   grep -rlE "(constants|components)/2027" app lib scripts --include=*.ts --include=*.tsx \
+     | grep -v "^app/20" \
+     | xargs sed -i -E 's#(constants|components)/2027#\1/2028#g'
+   ```
+
+   Then run `npm run typecheck`.
+4. **If the meal slots changed,** update the slot ids written out in
+   `app/api/admin/stats/route.ts`, `lib/models/`, and `AdminDashboard.tsx` and
+   `format.ts` in `app/[scannerSlug]/admin/`. Find them with
+   `grep -rn "D2_DINNER" app lib scripts`. The tests in `tests/` also use slot
+   ids, dates and `ICAA27` IDs, so update those too.
+5. **Replace the year in visible text and file names:**
+
+   ```bash
+   grep -rnE "2027|ICAA27" app lib scripts public/sw.js | grep -v "^app/20"
+   ```
+
+   This covers the certificate page, the thank-you page and its dates, the login
+   page, the app name, and the names of exported files.
+6. **Use a new, empty database.** Set a new `MONGODB_DB`, a new
+   `DRIVE_FOLDER_ID`, and new values for `ADMIN_MASTER_KEY`, `AUTH_SECRET` and
+   `SCANNER_SLUG`, locally and in Vercel.
+7. **Start again from §6** with the new `data/master.csv`. Clear `out/` first
+   (after the backup), so old QR images are not sent to print.
+8. **Test before printing:** `npm run verify-qrs`, then scan one card per category
+   with a real phone.
+
+---
+
+## 21. For developers: how the parts fit
+
+### Scanning a meal
+
+```text
+Scanner.tsx  →  POST /api/admin/scan  →  lib/scan.ts decides  →  meal_claims, scan_log
+                                         (rules: lib/mealAccess.ts)
+```
+
+The phone only sends the code and shows the answer. Change the rules in `lib/`,
+never in `Scanner.tsx`.
+
+### The dashboard
+
+`admin/page.tsx` checks the admin session, then shows `AdminDashboard.tsx`. That
+loads everything from `GET /api/admin/stats` every 10 seconds, and sends changes
+as `POST /api/admin/stats` with an `action`.
+
+| File in `app/[scannerSlug]/admin/` | Part |
+|---|---|
+| `AdminDashboard.tsx` | Page, overview, roster, volunteers |
+| `MealAccess.tsx` | Meal switches and the attendance gate |
+| `AuditLog.tsx` | Audit trail |
+| `Switch.tsx`, `Dropdown.tsx`, `ScrollArea.tsx` | Shared controls |
+| `Toasts.tsx`, `Confirm.tsx` | Messages, and "Are you sure?" dialogs |
+
+### API endpoints
+
+| Endpoint | Who may call it | Purpose |
+|---|---|---|
+| `POST /api/admin/login`, `/logout` | Anyone | Volunteer sign-in and sign-out |
+| `POST`, `DELETE /api/admin/auth` | Anyone | Admin sign-in (master key) and sign-out |
+| `POST /api/admin/scan` | Volunteer | Record a meal |
+| `GET /api/admin/search`, `/me` | Volunteer | Find a participant; who is signed in |
+| `GET /api/scan/stats` | Volunteer | Counts for the scanner |
+| `GET`, `POST /api/attendance` | Volunteer | Attendance counts; mark present |
+| `GET`, `POST /api/admin/stats` | Admin | Dashboard data; change settings; add volunteers |
+| `GET`, `POST /api/admin/meal-access` | Admin | Meal switches |
+| `POST /api/admin/undo` | Admin | Undo a meal |
+| `GET /api/admin/logs`, `/export-claims` | Admin | Audit trail; Excel and CSV exports |
+| `GET /api/member-link` | Anyone | The staff address while Member Login is on, otherwise `null` |
+| `GET /api/certificates/<code>/<n>/download` | Anyone with the code | One certificate, once released |
+
+"Volunteer" endpoints need the volunteer login. An admin who wants to scan signs
+in as a volunteer too.
+
+### Adding a setting to the dashboard
+
+Settings are fields on one document, `settings` / `flags`. `adminLinkVisible`
+(Member Login) is a small example to copy:
+
+1. Add the field to `SettingsDoc` and `AdminStatsData` in `lib/types.ts`, and to
+   `lib/models/Settings.ts`.
+2. Add a function that reads it to `lib/flags.ts`. A missing value must mean the
+   safe choice.
+3. In `app/api/admin/stats/route.ts`, return it from `GET` and add an `action` to
+   `POST` that checks the value.
+4. Add the control to `AdminDashboard.tsx`. Ask for confirmation if the change
+   affects the public.
+5. Add a test to `tests/e2e/05-admin-dashboard.test.ts`, and update this guide.
+
+### The installable staff app
+
+`public/sw.js` keeps static files so the staff app opens quickly, and shows an
+offline page when there is no connection. It never stores `/api/` answers.
+Raise `CACHE_VERSION` when you change that file, so phones drop their old copies.
+
+---
+
+## 22. Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
@@ -506,3 +657,10 @@ people get QRs too.
 | `generate-qrs` refuses a colour | Too light against white; pick a darker shade (contrast ≥ 4). |
 | A printed card stopped working | The person was reissued (§13) or the database was reset. Regenerate and reprint. |
 | Volunteer cannot sign in | Wrong password or 5 failed tries in 10 minutes; wait, or reset with `create-volunteer` (same name, new password). |
+| Member Login does not appear in the footer | The switch is off, or it was changed less than 30 seconds ago. Reload the page. |
+| Old code or hydration errors on localhost | The service worker had old files. Reload twice, or clear the site data in DevTools. |
+
+**Still stuck?** For any assistance, contact **Aryan Ghosh** (CSE '27, HITK).
+
+- Phone: 9830070661
+- Email: [ghosharyan05@gmail.com](mailto:ghosharyan05@gmail.com)
