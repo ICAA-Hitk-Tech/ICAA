@@ -1,7 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import {images} from "@/constants/2027/cloudinary_images";
-import { FaLaptop, FaArrowRight, FaFileLines } from "react-icons/fa6";
+import { FaLaptop, FaArrowRight, FaCalendarDays } from "react-icons/fa6";
+
+/** Links to the program page; built to match the Hybrid Mode button beside it. */
+const ProgramButton = ({ className = "" }: { className?: string }) => (
+  <Link
+    href="/2027/program"
+    className={`group flex items-center justify-center gap-1.5 lg:gap-2 px-3 md:px-6 py-2.5 md:py-3 border-2 border-ink bg-abyss-500 text-paper font-bold whitespace-nowrap -translate-x-1 -translate-y-1 shadow-[4px_4px_0px_0px_var(--color-ink)] hover:bg-abyss-700 active:translate-x-0 active:translate-y-0 active:shadow-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-abyss-300 transition-all duration-150 ${className}`}
+  >
+    <FaCalendarDays className="w-4 h-4 lg:w-5 lg:h-5" aria-hidden />
+    <span>Program Schedule</span>
+    <FaArrowRight
+      className="w-3.5 h-3.5 lg:w-4 lg:h-4 transition-transform duration-200 group-hover:translate-x-1"
+      aria-hidden
+    />
+  </Link>
+);
 
 const HeroSection = () => {
   return (
@@ -38,13 +53,7 @@ const HeroSection = () => {
               <FaLaptop className="w-5 h-5" />
               <span>In Hybrid Mode</span>
             </button>
-            <Link href="/2027/papersubmission">
-              <button className="group flex items-center gap-2 px-6 py-3 border-2 border-ink bg-sea-500 text-paper font-bold -translate-x-1 -translate-y-1 shadow-[4px_4px_0px_0px_var(--color-ink)] hover:bg-sea-700 active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 cursor-pointer">
-                <FaFileLines className="w-4 h-4" />
-                <span>Submit Paper</span>
-                <FaArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
-              </button>
-            </Link>
+            <ProgramButton />
           </div>
         </div>
 
@@ -120,18 +129,12 @@ const HeroSection = () => {
         </div>
 
         {/* Two Buttons side-by-side at the bottom */}
-        <div className="flex flex-row gap-3 w-full md:w-auto md:justify-center md:mx-auto md:gap-4">
+        <div className="flex flex-row flex-wrap gap-3 w-full md:w-auto md:justify-center md:mx-auto md:gap-4">
           <button className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 px-3 md:px-6 py-2.5 md:py-3 border-2 border-ink bg-chrome-400 text-ink text-xs md:text-sm font-bold -translate-x-1 -translate-y-1 shadow-[4px_4px_0px_0px_var(--color-ink)] hover:bg-chrome-600 active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 whitespace-nowrap">
             <FaLaptop className="w-4 h-4" />
             <span>In Hybrid Mode</span>
           </button>
-          <Link href="/2027/papersubmission" className="flex-1 md:flex-initial">
-            <button className="w-full flex items-center justify-center gap-1.5 px-3 md:px-6 py-2.5 md:py-3 border-2 border-ink bg-sea-500 text-paper text-xs md:text-sm font-bold -translate-x-1 -translate-y-1 shadow-[4px_4px_0px_0px_var(--color-ink)] hover:bg-sea-700 active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 cursor-pointer whitespace-nowrap group">
-              <FaFileLines className="w-3.5 h-3.5" />
-              <span>Submit Paper</span>
-              <FaArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-            </button>
-          </Link>
+          <ProgramButton className="flex-1 md:flex-initial text-xs md:text-sm" />
         </div>
       </div>
     </>
