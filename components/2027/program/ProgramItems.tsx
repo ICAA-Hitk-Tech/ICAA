@@ -52,7 +52,7 @@ const Row = ({
         {node}
       </span>
     )}
-    <div className="flex md:flex-col items-baseline gap-x-3 gap-y-1 font-mono tabular-nums md:pt-0.5">
+    <div className="flex flex-wrap md:flex-nowrap md:flex-col items-baseline gap-x-3 gap-y-1 font-mono tabular-nums md:pt-0.5">
       <p
         className={`whitespace-nowrap ${node ? "text-sm font-bold text-ink leading-6" : "text-[13px] text-ink-dim"}`}
       >
@@ -158,7 +158,10 @@ export const TalkRow = ({ item }: { item: Item<"talk"> }) => {
       node={<Diamond color="bg-abyss-700" />}
       time={timeRange(item.start, item.end)}
       aside={
-        <p className="text-[13px] font-bold text-abyss-700">{item.type}</p>
+        <p className="text-[13px] font-bold text-abyss-700 whitespace-nowrap">
+          {item.type}
+          {item.mode && <span className="text-abyss-300"> ({item.mode})</span>}
+        </p>
       }
     >
       <article className="bg-surface px-3.5 py-4 md:p-5 mt-1 md:-mt-4">
