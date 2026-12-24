@@ -130,14 +130,14 @@ describe("volunteer search", () => {
   it("finds by name and PID, case-insensitive", async () => {
     const byName = (await get("/api/admin/search?q=e2e%20sunil", vol)).body;
     expect(byName.map((u: { id: string }) => u.id)).toContain(P.spk._id);
-    const byPid = (await get("/api/admin/search?q=ICAA27_SPK_902", vol)).body;
+    const byPid = (await get("/api/admin/search?q=ICAA27_KNS_902", vol)).body;
     expect(byPid).toHaveLength(1);
-    expect(byPid[0]).toMatchObject({ id: P.spk._id, roles: "Speaker", primaryPid: "ICAA27_SPK_902" });
+    expect(byPid[0]).toMatchObject({ id: P.spk._id, roles: "Keynote Speaker", primaryPid: "ICAA27_KNS_902" });
   });
 
   it("shows what was already claimed", async () => {
     await scan(vol, P.att._id, "D1_LUNCH");
-    const [u] = (await get("/api/admin/search?q=ICAA27_ATT_901", vol)).body;
+    const [u] = (await get("/api/admin/search?q=ICAA27_GPC_901", vol)).body;
     expect(u.claimedSlots).toEqual(["D1_LUNCH"]);
   });
 
@@ -164,7 +164,7 @@ describe("undo a claim (master-key admin only)", () => {
 
   it("the admin can undo by id or PID, and the meal can be served again", async () => {
     await scan(vol, P.att._id, "D1_LUNCH");
-    const r = await post("/api/admin/undo", admin, { key: "ICAA27_ATT_901", slot: "D1_LUNCH" });
+    const r = await post("/api/admin/undo", admin, { key: "ICAA27_GPC_901", slot: "D1_LUNCH" });
     expect(r.body).toEqual({ ok: true, name: P.att.name });
     const log = await (await testDb()).collection("scan_log").findOne({ userId: P.att._id, status: "UNDONE" });
     expect(log?.volunteer).toBe("admin");

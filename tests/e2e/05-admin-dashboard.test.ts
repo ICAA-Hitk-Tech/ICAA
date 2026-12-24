@@ -8,6 +8,7 @@ import {
   adminCookie,
   call,
   closeDb,
+  env,
   get,
   mark,
   post,
@@ -56,14 +57,14 @@ describe("stats", () => {
     const after = (await get("/api/admin/stats", admin)).body;
     expect((after.slotCounts.D1_LUNCH ?? 0) - (before.slotCounts.D1_LUNCH ?? 0)).toBe(1);
     const row = after.roster.D1_LUNCH.find((r: { userId: string }) => r.userId === P.att._id);
-    expect(row).toMatchObject({ served: true, claimedBy: "e2e-dash", categories: ["ATT"] });
+    expect(row).toMatchObject({ served: true, claimedBy: "e2e-dash", categories: ["GPC"] });
   });
 
   it("roster lists only people registered for the slot, with all categories", async () => {
     const s = (await get("/api/admin/stats", admin)).body;
     expect(s.roster.D2_LUNCH.some((r: { userId: string }) => r.userId === P.d1Only._id)).toBe(false);
     const both = s.roster.D1_LUNCH.find((r: { userId: string }) => r.userId === P.autSpk._id);
-    expect(both.categories).toEqual(["AUT", "SPK"]);
+    expect(both.categories).toEqual(["AUT", "KNS"]);
   });
 
   it("served never exceeds expected, even when served people are switched off", async () => {
@@ -102,6 +103,18 @@ describe("settings", () => {
   it("refuses an unknown live meal", async () => {
     expect((await post("/api/admin/stats", admin, { action: "set-active-slot", slot: "BRUNCH" })).status).toBe(400);
     expect((await post("/api/admin/stats", admin, { action: "set-active-slot" })).status).toBe(400);
+  });
+
+  it("Member Login gives out the staff address only while switched on", async () => {
+    const original = (await get("/api/admin/stats", admin)).body.adminLinkVisible;
+    for (const v of [true, false, original]) {
+      const r = await post("/api/admin/stats", admin, { action: "set-admin-link", visible: v });
+      expect(r.body.adminLinkVisible).toBe(v);
+      expect((await get("/api/member-link")).body).toEqual({
+        href: v ? `/${encodeURIComponent(env.SCANNER_SLUG)}` : null,
+      });
+    }
+    expect((await post("/api/admin/stats", admin, { action: "set-admin-link", visible: "yes" })).status).toBe(400);
   });
 
   it("release and lock certificates", async () => {
@@ -158,22 +171,22 @@ describe("export: one meal (CSV)", () => {
   it("slot, category and status filters work together", async () => {
     await scan(vol, P.att._id, "D1_LUNCH");
     const served = await one("slot=D1_LUNCH&status=served");
-    const row = rowsFor(served, "ICAA27_ATT_901")[0];
-    expect(row).toMatch(/^E2E Asha Attendee,ICAA27_ATT_901,ATT,Attendee,Yes,\d{4}-\d{2}-\d{2} \d{2}:\d{2},e2e-dash$/);
+    const row = rowsFor(served, "ICAA27_GPC_901")[0];
+    expect(row).toMatch(/^E2E Asha Attendee,ICAA27_GPC_901,GPC,General Participant,Yes,\d{4}-\d{2}-\d{2} \d{2}:\d{2},e2e-dash$/);
     expect(rowsFor(served, "ICAA27_VLT_907")).toHaveLength(0);
 
     const remainingVlt = await one("slot=D1_LUNCH&status=remaining&category=VLT");
     expect(rowsFor(remainingVlt, "ICAA27_VLT_907")[0]).toMatch(/,No,,$/);
-    expect(rowsFor(remainingVlt, "ICAA27_ATT_901")).toHaveLength(0);
+    expect(rowsFor(remainingVlt, "ICAA27_GPC_901")).toHaveLength(0);
 
     // A person with a second category is included when filtering by it
-    expect(rowsFor(await one("slot=D1_LUNCH&category=spk"), "ICAA27_AUT_903")[0]).toContain("AUT, SPK");
+    expect(rowsFor(await one("slot=D1_LUNCH&category=kns"), "ICAA27_AUT_903")[0]).toContain("AUT, KNS");
   });
 
   it("names with symbols stay in one cell; multi-category cells are quoted", async () => {
     const csv = await one("slot=D1_LUNCH");
     expect(rowsFor(csv, "ICAA27_ORG_999")[0]).toMatch(/^E2E O'Neil \(Dr\.\) \[Test\]\+,ICAA27_ORG_999,ORG,/);
-    expect(rowsFor(csv, "ICAA27_AUT_903")[0]).toContain(`,"AUT, SPK","Author, Speaker",`);
+    expect(rowsFor(csv, "ICAA27_AUT_903")[0]).toContain(`,"AUT, KNS","Author, Keynote Speaker",`);
   });
 });
 
@@ -193,10 +206,10 @@ describe("export: all meals (Excel, one sheet per meal)", () => {
     const d1 = files["xl/worksheets/sheet2.xml"];
     const d2 = files["xl/worksheets/sheet3.xml"];
     for (const h of ["Name", "PID", "Served at (IST)", "Served by"]) expect(d1).toContain(`>${h}</t>`);
-    expect(d1).toContain("ICAA27_ATT_908"); // registered for every meal
+    expect(d1).toContain("ICAA27_GPC_908"); // registered for every meal
     expect(d1).toContain("ICAA27_ORG_999"); // Day 1 only
     expect(d2).not.toContain("ICAA27_ORG_999");
-    expect(d2).toMatch(/ICAA27_ATT_901<\/t>.*?>Yes<\/t>.*?>e2e-dash<\/t>/);
+    expect(d2).toMatch(/ICAA27_GPC_901<\/t>.*?>Yes<\/t>.*?>e2e-dash<\/t>/);
     for (const xml of Object.values(files)) expect(xml).not.toMatch(/[a-f0-9]{32}/);
     expect(d1).toContain('<pane ySplit="1"'); // header stays visible while scrolling
     expect(d1).toContain("<autoFilter");
@@ -215,10 +228,10 @@ describe("export: all meals (Excel, one sheet per meal)", () => {
   });
 
   it("filters apply to every sheet and are noted on the summary", async () => {
-    const { files } = await downloadAllMeals("?category=SPK&status=remaining");
-    expect(files["xl/worksheets/sheet1.xml"]).toContain("Speaker, remaining only");
-    expect(files["xl/worksheets/sheet2.xml"]).toContain("ICAA27_SPK_902");
-    expect(files["xl/worksheets/sheet2.xml"]).not.toContain("ICAA27_ATT_901");
+    const { files } = await downloadAllMeals("?category=KNS&status=remaining");
+    expect(files["xl/worksheets/sheet1.xml"]).toContain("Keynote Speaker, remaining only");
+    expect(files["xl/worksheets/sheet2.xml"]).toContain("ICAA27_KNS_902");
+    expect(files["xl/worksheets/sheet2.xml"]).not.toContain("ICAA27_GPC_901");
   });
 
   it("unknown filter values are ignored rather than failing; admins only", async () => {
@@ -284,7 +297,7 @@ describe("audit log", () => {
   });
 
   it("attendance rows are kept apart from meal counts", async () => {
-    await setGate(admin, "SPK");
+    await setGate(admin, "KNS");
     const before = (await get("/api/admin/logs", admin)).body.counts;
     await mark(vol, P.spk._id, "D2");
     const after = (await get("/api/admin/logs", admin)).body.counts;

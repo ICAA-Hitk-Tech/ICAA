@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { processScan, type ScanDeps } from "@/lib/scan";
 
 const ID = "a".repeat(32);
-const user = { _id: ID, name: "Test Person", foodSlots: ["D1_LUNCH", "D2_LUNCH"], PIDs: ["ICAA27_ATT_001"] };
+const user = { _id: ID, name: "Test Person", foodSlots: ["D1_LUNCH", "D2_LUNCH"], PIDs: ["ICAA27_GPC_001"] };
 const INSIDE_D1 = new Date("2027-01-06T13:00:00+05:30");
 
 function deps(over: Partial<ScanDeps> = {}) {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- plain CommonJS script */
 // Realistic test data, tagged by _id prefix 00ee5eed / volunteer prefix test-vol.
 //   node scripts/test-data.cjs . up     (re)add it
 //   node scripts/test-data.cjs . down   remove all of it
@@ -5,7 +6,7 @@ const fs=require("fs"),path=require("path");const root=path.resolve(process.argv
 const env=Object.fromEntries(fs.readFileSync(path.join(root,".env"),"utf8").split(/\r?\n/).filter(l=>/^[A-Z_]+=/.test(l)).map(l=>{const i=l.indexOf("=");return [l.slice(0,i),l.slice(i+1).replace(/^["']|["']$/g,"")]}));
 const FIRST=["Aarav","Diya","Kabir","Meera","Rohan","Ananya","Vikram","Isha","Arjun","Sneha","Karan","Pooja","Nikhil","Riya","Sameer","Tanvi","Aditya","Neha","Siddharth","Kavya"];
 const LAST=["Sen","Banerjee","Mukherjee","Iyer","Kapoor","Das","Chatterjee","Menon","Gupta","Bose","Reddy","Nair","Ghoshal","Pillai","Roy"];
-const CATS=["ATT","ATT","ATT","AUT","AUT","SPK","VLT","ORG"]; // attendees most common
+const CATS=["GPC","GPC","GPC","AUT","AUT","KNS","VLT","ORG"]; // general participants most common
 const PRE="00ee5eed", TAG=new RegExp("^"+PRE);
 const id=(n)=>PRE+String(n).padStart(24,"0");
 const VOLS=["test-vol-anita","test-vol-bikram","test-vol-chandni","test-vol-dev","test-vol-esha","test-vol-farhan","test-vol-gita","test-vol-hari","test-vol-ira","test-vol-jay"];

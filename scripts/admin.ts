@@ -17,7 +17,8 @@ import {
   type ScanLogDoc,
 } from "../lib/db";
 import { MEAL_SLOTS } from "../constants/2027/mealSlots";
-import { ID_RE, newId } from "../lib/ids";
+import { ID_RE } from "../lib/ids";
+import { reissueCode } from "../lib/reissue";
 
 const [cmd, arg1, arg2] = process.argv.slice(2);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -111,26 +112,14 @@ async function main() {
       process.exit(1);
     }
 
-    const nid = newId();
-    const client = await mongoClient();
-    const session = client.startSession();
-
-    try {
-      await session.withTransaction(async () => {
-        await users.deleteOne({ _id: old._id }, { session });
-        await users.insertOne({ ...old, _id: nid }, { session });
-        await claims.updateMany(
-          { userId: old._id },
-          { $set: { userId: nid } },
-          { session },
-        );
-      });
-      console.log(
-        `Card reissued for ${old.name}!\n  Old ID: ${old._id} (INVALIDATED)\n  New ID: ${nid}\n\nRe-run seed-users and generate-qrs, then reprint this single card.`,
-      );
-    } finally {
-      await session.endSession();
+    const nid = await reissueCode(await mongoClient(), d, old._id);
+    if (!nid) {
+      console.log("No such person found.");
+      process.exit(1);
     }
+    console.log(
+      `Card reissued for ${old.name}!\n  Old ID: ${old._id} (INVALIDATED)\n  New ID: ${nid}\n  Meals, attendance, manual switches and scan history moved to the new ID.\n\nRe-run seed and generate-qrs, then reprint ALL of their cards: ${old.PIDs.join(", ")}`,
+    );
   } else if (cmd === "export-claims") {
     const allClaims = await claims.find({}).toArray();
     fs.mkdirSync("out", { recursive: true });

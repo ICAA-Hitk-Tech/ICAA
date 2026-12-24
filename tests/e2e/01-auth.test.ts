@@ -67,7 +67,8 @@ describe("admin pages and APIs refuse anyone who is not admin", () => {
   it("POST admin actions refuse volunteers", async () => {
     for (const [url, body] of [
       ["/api/admin/stats", { action: "toggle-certificates", released: true }],
-      ["/api/admin/stats", { action: "set-attendance-category", category: "SPK" }],
+      ["/api/admin/stats", { action: "set-admin-link", visible: true }],
+      ["/api/admin/stats", { action: "set-attendance-category", category: "KNS" }],
       ["/api/admin/meal-access", { action: "enable-all", slot: "D1_LUNCH" }],
     ] as const) {
       expect((await post(url, vol, body)).status, url).toBe(401);

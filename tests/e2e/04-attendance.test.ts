@@ -30,7 +30,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await resetParticipants(await testDb());
-  await setGate(admin, "SPK");
+  await setGate(admin, "KNS");
   await setActiveSlot(admin, "D1_LUNCH");
 });
 afterAll(async () => {
@@ -41,10 +41,10 @@ afterAll(async () => {
 describe("setting the gate category", () => {
   it("is stored and reported to admin and volunteers", async () => {
     const stats = (await get("/api/admin/stats", admin)).body;
-    expect(stats.attendance).toMatchObject({ category: "SPK", role: "Speaker" });
+    expect(stats.attendance).toMatchObject({ category: "KNS", role: "Keynote Speaker" });
     expect(Object.keys(stats.attendance.days)).toEqual(["D1", "D2", "D3"]);
     const info = (await get("/api/attendance", vol)).body;
-    expect(info).toMatchObject({ category: "SPK", role: "Speaker", day: "D1", dayLabel: "Day 1" });
+    expect(info).toMatchObject({ category: "KNS", role: "Keynote Speaker", day: "D1", dayLabel: "Day 1" });
   });
 
   it("rejects unknown categories, accepts null to switch off", async () => {
@@ -88,7 +88,7 @@ describe("default: the category is OFF for meals", () => {
   });
 
   it("volunteer search shows 'no attendance' for their meals", async () => {
-    const [u] = (await get("/api/admin/search?q=ICAA27_SPK_902", vol)).body;
+    const [u] = (await get("/api/admin/search?q=ICAA27_KNS_902", vol)).body;
     expect(u).toMatchObject({ gated: true, presentDays: [] });
     expect(u.absentSlots.sort()).toEqual(["D1_LUNCH", "D2_DINNER", "D2_LUNCH", "D3_LUNCH"]);
   });
@@ -163,7 +163,7 @@ describe("marking attendance", () => {
   });
 
   it("no meal that day: attendance is refused and nothing is recorded", async () => {
-    // Rina (SPK) only has Day 2 meals, like Imran Qureshi on staging
+    // Rina (KNS) only has Day 2 meals, like Imran Qureshi on staging
     const r = await mark(vol, P.spkD2._id, "D1");
     expect(r.body).toEqual({ status: "NO_MEAL_DAY", name: P.spkD2.name, day: "D1", mealDays: ["D2"] });
     expect(await (await testDb()).collection("attendance").countDocuments({ userId: P.spkD2._id })).toBe(0);
@@ -173,7 +173,7 @@ describe("marking attendance", () => {
 
   it("…the refusal is in the audit trail as a denied attendance scan", async () => {
     await mark(vol, P.spkD2._id, "D3");
-    const logs = (await get("/api/admin/logs?result=attendance&q=ICAA27_SPK_906", admin)).body;
+    const logs = (await get("/api/admin/logs?result=attendance&q=ICAA27_KNS_906", admin)).body;
     expect(logs.items[0]).toMatchObject({ kind: "attendance", reason: "NO_MEAL_DAY", success: false, slot: "D3" });
   });
 
@@ -196,7 +196,7 @@ describe("marking attendance", () => {
   });
 
   it("search shows the day's meal situation for the Mark present button", async () => {
-    const [u] = (await get("/api/admin/search?q=ICAA27_SPK_906", vol)).body;
+    const [u] = (await get("/api/admin/search?q=ICAA27_KNS_906", vol)).body;
     expect(u).toMatchObject({ gated: true, foodSlots: ["D2_LUNCH", "D2_DINNER"] });
   });
 
@@ -216,7 +216,7 @@ describe("marking attendance", () => {
 
   it("is written to the audit trail as attendance", async () => {
     await mark(vol, P.spk._id, "D1");
-    const logs = (await get("/api/admin/logs?result=attendance&q=ICAA27_SPK_902", admin)).body;
+    const logs = (await get("/api/admin/logs?result=attendance&q=ICAA27_KNS_902", admin)).body;
     expect(logs.items[0]).toMatchObject({ kind: "attendance", reason: "PRESENT", success: true, slot: "D1", volunteer: "e2e-gate-a" });
     expect(logs.counts.present).toBeGreaterThanOrEqual(1);
   });
@@ -269,7 +269,7 @@ describe("changing or removing the gate", () => {
   it("attendance marked earlier still counts if the gate comes back", async () => {
     await mark(vol, P.spk._id, "D1");
     await setGate(admin, null);
-    await setGate(admin, "SPK");
+    await setGate(admin, "KNS");
     expect((await scan(vol, P.spk._id, "D1_LUNCH")).body.status).toBe("OK");
   });
 
