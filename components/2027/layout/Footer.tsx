@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ACTIVE_YEAR } from "@/lib/config";
+import MemberLogin from "@/components/2027/layout/MemberLogin";
 import { images } from "@/constants/2027/cloudinary_images";
 import { navItems } from "@/constants/2027/navItems";
 import {
@@ -66,7 +67,7 @@ const Footer = () => {
                 />
               </a>
 
-              <a href="/2027" className="hover:opacity-90 transition-opacity">
+              <Link href="/2027" className="hover:opacity-90 transition-opacity">
                 <Image
                   src={images.icaa}
                   alt="ICAA logo"
@@ -74,7 +75,7 @@ const Footer = () => {
                   height={60}
                   className="w-28 h-13 lg:w-32 lg:h-18 object-contain"
                 />
-              </a>
+              </Link>
             </div>
             <div>
               <p className="font-serif text-lg font-bold text-ink leading-snug">
@@ -271,9 +272,12 @@ const Footer = () => {
 
       {/* Bottom Bar */}
       <div className="bg-ink text-paper py-4 px-6 border-t-2 border-ink">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono tracking-wider">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-center sm:text-left font-mono tracking-wider">
           <p>Copyright &copy; {ACTIVE_YEAR} Heritage Institute of Technology</p>
-          <p className="text-ink-ghost">All Rights Reserved</p>
+          <p className="text-ink-ghost">
+            All Rights Reserved
+            <MemberLogin />
+          </p>
         </div>
       </div>
     </footer>

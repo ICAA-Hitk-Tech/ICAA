@@ -41,6 +41,8 @@ export interface SettingsDoc {
   activeMealSlot?: string;
   /** Category whose meals need attendance first (null/absent = gate off) */
   attendanceCategory?: string | null;
+  /** "Member Login" link in the public footer (absent = hidden) */
+  adminLinkVisible?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -223,6 +225,7 @@ export interface AdminStatsData {
   slotCounts: Record<string, number>;
   eligiblePerSlot: Record<string, number>;
   certificatesReleased: boolean;
+  adminLinkVisible: boolean;
   activeMealSlot: string;
   volunteers: Array<{
     _id: string;

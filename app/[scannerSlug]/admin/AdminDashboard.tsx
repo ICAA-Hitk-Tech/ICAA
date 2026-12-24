@@ -23,6 +23,7 @@ import { CATEGORIES } from "@/constants/2027/categories";
 import { BottomTabBar, type TabDef } from "../_components/StaffUI";
 import MealAccess from "./MealAccess";
 import AuditLog from "./AuditLog";
+import Switch from "./Switch";
 import { slotLabel, time } from "./format";
 import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
 import { useToast } from "./Toasts";
@@ -79,6 +80,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
   const [creatingVol, setCreatingVol] = useState(false);
 
   const [togglingCerts, setTogglingCerts] = useState(false);
+  const [togglingLink, setTogglingLink] = useState(false);
   const [settingSlot, setSettingSlot] = useState<string | null>(null);
 
   const loginUrl = `/${slug}/login?as=admin`;
@@ -165,6 +167,35 @@ export default function AdminDashboard({ slug }: { slug: string }) {
       toast.error("Couldn't change certificates", errText(err));
     } finally {
       setTogglingCerts(false);
+    }
+  }
+
+  /** Show or hide "Member Login" in the public footer. */
+  async function handleToggleAdminLink() {
+    if (!stats || togglingLink) return;
+    const target = !stats.adminLinkVisible;
+    if (target) {
+      const ok = await confirm({
+        title: "Show Member Login on the website?",
+        points: [
+          "A small \"Member Login\" appears at the very bottom of every page.",
+          "Opening the dashboard still needs the master key.",
+          "Switch it off once the conference is over.",
+        ],
+        confirmLabel: "Show link",
+      });
+      if (!ok) return;
+    }
+    setTogglingLink(true);
+    try {
+      await postAction({ action: "set-admin-link", visible: target });
+      await fetchStats();
+      if (target) toast.success("Member Login is on", "It appears at the bottom of the site within about 30 seconds.");
+      else toast.info("Member Login is off", "It leaves the site within about 30 seconds, for pages opened after that.");
+    } catch (err: unknown) {
+      toast.error("Couldn't change Member Login", errText(err));
+    } finally {
+      setTogglingLink(false);
     }
   }
 
@@ -651,6 +682,28 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                   </div>
                 );
               })}
+            </div>
+          </section>
+
+          {/* "Member Login" in the public footer */}
+          <section className="flex items-center justify-between gap-4 px-4 sm:px-5 py-4 bg-surface border-2 border-ink shadow-[4px_4px_0px_0px_var(--color-ink)]">
+            <div className="min-w-0">
+              <h3 className="font-serif text-lg font-bold text-ink leading-snug">
+                Member Login on the website
+              </h3>
+              <p className="font-mono text-xs text-ink/60 mt-1 leading-relaxed">
+                {stats.adminLinkVisible
+                  ? "Shown in small print at the bottom of every page. The master key is still needed to get in."
+                  : "Hidden. Only people with the secret address can find this page."}
+              </p>
+            </div>
+            <div className="shrink-0 font-mono">
+              <Switch
+                on={stats.adminLinkVisible}
+                busy={togglingLink}
+                onClick={handleToggleAdminLink}
+                label="Member Login on the website"
+              />
             </div>
           </section>
         </div>
