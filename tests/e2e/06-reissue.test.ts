@@ -11,6 +11,7 @@ const now = new Date();
 let client: MongoClient;
 let d: Db;
 let nid: string | null = null;
+let scansBefore = 0; // other test files scan this person too
 
 beforeAll(async () => {
   client = await new MongoClient(env.MONGODB_URI).connect();
@@ -23,6 +24,7 @@ beforeAll(async () => {
   await d.collection<Keyed>("meal_allows").insertOne({ _id: `D2_LUNCH:${old._id}`, userId: old._id, slot: "D2_LUNCH" } as Keyed);
   await d.collection<Keyed>("attendance").insertOne({ _id: `D1:${old._id}`, userId: old._id, day: "D1", markedAt: now, markedBy: "e2e-reissue" } as Keyed);
 
+  scansBefore = await d.collection("scan_log").countDocuments({ userId: old._id });
   nid = await reissueCode(client, d, old._id);
 });
 
@@ -45,9 +47,10 @@ describe("reissuing a lost card", () => {
   });
 
   it("moves meals served and scan history", async () => {
-    for (const c of ["meal_claims", "scan_log"]) {
-      expect(await d.collection(c).countDocuments({ userId: nid }), c).toBe(1);
-      expect(await d.collection(c).countDocuments({ userId: old._id, volunteer: { $ne: "e2e-scanner" } }), c).toBe(0);
+    expect(scansBefore).toBeGreaterThan(0);
+    for (const [c, n] of [["meal_claims", 1], ["scan_log", scansBefore]] as const) {
+      expect(await d.collection(c).countDocuments({ userId: nid }), c).toBe(n);
+      expect(await d.collection(c).countDocuments({ userId: old._id }), c).toBe(0);
     }
   });
 

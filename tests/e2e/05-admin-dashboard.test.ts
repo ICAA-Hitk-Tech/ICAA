@@ -145,7 +145,7 @@ function unzip(buf: Buffer): Record<string, string> {
 }
 
 async function downloadAllMeals(query = "") {
-  const res = await fetch(`${BASE}/api/admin/export-claims${query}`, { headers: { cookie: admin } });
+  const res = await fetch(`${BASE}/api/admin/export-claims${query}`, { headers: { cookie: admin, "x-forwarded-for": "e2e-client" } });
   return { res, files: unzip(Buffer.from(await res.arrayBuffer())) };
 }
 
@@ -160,7 +160,7 @@ describe("export: one meal (CSV)", () => {
     expect(r.headers.get("content-type") ?? "").toMatch(/text\/csv/);
     expect(r.headers.get("content-disposition") ?? "").toMatch(/attachment; filename="icaa2027_day_1_lunch_\d{12}\.csv"/);
     // UTF-8 marker so Excel shows "·" etc. correctly (fetch().text() hides it, so read bytes)
-    const raw = Buffer.from(await (await fetch(`${BASE}/api/admin/export-claims?slot=D1_LUNCH`, { headers: { cookie: admin } })).arrayBuffer());
+    const raw = Buffer.from(await (await fetch(`${BASE}/api/admin/export-claims?slot=D1_LUNCH`, { headers: { cookie: admin, "x-forwarded-for": "e2e-client" } })).arrayBuffer());
     expect([...raw.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const [header] = r.text.split("\r\n");
     expect(header).toBe("Name,PID,Categories,Roles,Served,Served at (IST),Served by");
