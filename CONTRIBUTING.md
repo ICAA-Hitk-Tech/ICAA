@@ -103,7 +103,7 @@ speaker cards, set `isOnline: true` in `keynoteSpeakers.ts`.
 - **Use the design tokens** in `styles/<year>/globals.css` (`bg-paper`,
   `text-ink`, `bg-grove-600`) instead of hex values.
 - **Images** use `<Image>` from `next/image` with an `alt` text. New image hosts
-  must be allowed in `next.config.ts`.
+  must be allowed in `next.config.ts`, and so must a new Cloudinary account.
 - **Check phone, tablet and laptop widths.** The navbar shows its full menu from
   1280 px and the hamburger menu below that.
 - **Every admin endpoint must check the session** on the server with
