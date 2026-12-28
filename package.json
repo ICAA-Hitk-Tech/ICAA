@@ -15,7 +15,6 @@
     "contact-sheet": "tsx --env-file=.env scripts/make-contact-sheet.ts",
     "generate-pwa-icons": "tsx scripts/generate-pwa-icons.ts",
     "sync-certs": "tsx --env-file=.env scripts/sync-certificates.ts",
-    "create-volunteer": "tsx --env-file=.env scripts/create-volunteer.ts",
     "admin": "tsx --env-file=.env scripts/admin.ts",
     "preflight": "tsx --env-file=.env scripts/preflight.ts",
     "test": "vitest run --project unit",
