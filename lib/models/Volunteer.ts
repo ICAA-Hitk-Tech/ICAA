@@ -12,8 +12,7 @@ const VolunteerSchema = new Schema<VolunteerDoc>(
       required: true
     },
     passwordHash: {
-      type: String,
-      required: true
+      type: String, // missing until the invite is accepted
     },
     role: {
       type: String,
@@ -24,6 +23,16 @@ const VolunteerSchema = new Schema<VolunteerDoc>(
       type: Boolean,
       required: true,
       default: true
+    },
+    sessionVersion: {
+      type: Number,
+      default: 0
+    },
+    inviteHash: {
+      type: String,
+    },
+    inviteExpires: {
+      type: Date,
     },
   },
   {

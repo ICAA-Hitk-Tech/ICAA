@@ -15,7 +15,3 @@ export function verifyPassword(password: string, stored: string): boolean {
     return false;
   }
 }
-
-// Backwards-compatible aliases
-export const hashPin = hashPassword;
-export const verifyPin = verifyPassword;

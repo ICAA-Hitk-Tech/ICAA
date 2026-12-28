@@ -8,6 +8,7 @@ import {
   type MealBlockDoc,
   type MealAllowDoc,
 } from "@/lib/db";
+import { logAdmin } from "@/lib/adminLog";
 import { json, requireJson } from "@/lib/http";
 import { userCategories } from "@/lib/ids";
 import {
@@ -157,12 +158,13 @@ export async function POST(req: Request) {
 
   if (body.action === "enable-all") {
     const { deletedCount } = await blocks.deleteMany({ slot: body.slot });
+    await logAdmin(d, req, "Undid manual offs", `${body.slot}, ${deletedCount} people`);
     return json({ ok: true, enabled: deletedCount });
   }
 
   const user = await d
     .collection<UserDoc>("users")
-    .findOne({ _id: body.userId }, { projection: { foodSlots: 1, PIDs: 1 } });
+    .findOne({ _id: body.userId }, { projection: { name: 1, foodSlots: 1, PIDs: 1 } });
   if (!user) return json({ error: "Participant not found" }, 404);
   if (!user.foodSlots?.includes(body.slot)) {
     return json({ error: "Participant is not registered for this meal" }, 400);
@@ -187,6 +189,12 @@ export async function POST(req: Request) {
       { upsert: true },
     );
   }
+  await logAdmin(
+    d,
+    req,
+    body.enabled ? "Turned meal on" : "Turned meal off",
+    `${user.name}, ${slot}`,
+  );
   const now = await accessFor(d, user, slot);
   return json({ ok: true, userId, slot, enabled: now === "on", state: now });
 }

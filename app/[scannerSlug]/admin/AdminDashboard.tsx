@@ -22,7 +22,9 @@ import { SLOT_IDS } from "@/constants/2027/mealSlots";
 import { CATEGORIES } from "@/constants/2027/categories";
 import { BottomTabBar, type TabDef } from "../_components/StaffUI";
 import MealAccess from "./MealAccess";
+import AdminLog from "./AdminLog";
 import AuditLog from "./AuditLog";
+import Volunteers from "./Volunteers";
 import Switch from "./Switch";
 import { slotLabel, time } from "./format";
 import ScrollArea, { STICKY_HEAD } from "./ScrollArea";
@@ -74,10 +76,7 @@ export default function AdminDashboard({ slug }: { slug: string }) {
     };
   }, [filtersOpen]);
 
-  // Volunteer form
-  const [newVolName, setNewVolName] = useState("");
-  const [newVolPass, setNewVolPass] = useState("");
-  const [creatingVol, setCreatingVol] = useState(false);
+  const [logView, setLogView] = useState<"scans" | "admin">("scans");
 
   const [togglingCerts, setTogglingCerts] = useState(false);
   const [togglingLink, setTogglingLink] = useState(false);
@@ -232,26 +231,6 @@ export default function AdminDashboard({ slug }: { slug: string }) {
       toast.error("Couldn't undo", errText(err));
     } finally {
       setUndoing(null);
-    }
-  }
-
-  async function handleCreateVolunteer(e: React.FormEvent) {
-    e.preventDefault();
-    setCreatingVol(true);
-    try {
-      const data = await postAction({
-        action: "create-volunteer",
-        name: newVolName,
-        password: newVolPass,
-      });
-      toast.success("Volunteer added", `@${data.volunteer} can now sign in to the scanner.`);
-      setNewVolName("");
-      setNewVolPass("");
-      await fetchStats();
-    } catch (err: unknown) {
-      toast.error("Couldn't add volunteer", errText(err));
-    } finally {
-      setCreatingVol(false);
     }
   }
 
@@ -744,7 +723,27 @@ export default function AdminDashboard({ slug }: { slug: string }) {
 
           <div key={cardTab} className="p-4 sm:p-6 tab-in">
             {/* ── AUDIT TRAIL ── */}
-            {cardTab === "activity" && <AuditLog />}
+            {cardTab === "activity" && (
+              <>
+                <div className="flex items-center gap-5 mb-5 font-mono text-xs">
+                  {(["scans", "admin"] as const).map((v) => (
+                    <button
+                      key={v}
+                      onClick={() => setLogView(v)}
+                      aria-pressed={logView === v}
+                      className={`py-1 uppercase tracking-wider cursor-pointer ${
+                        logView === v
+                          ? "font-bold text-ink underline underline-offset-4 decoration-2"
+                          : "text-ink/50 hover:text-ink"
+                      }`}
+                    >
+                      {v === "scans" ? "Scans" : "Admin actions"}
+                    </button>
+                  ))}
+                </div>
+                {logView === "scans" ? <AuditLog /> : <AdminLog />}
+              </>
+            )}
 
             {/* ── MEAL ROSTER ── */}
             {cardTab === "roster" && (
@@ -950,99 +949,11 @@ export default function AdminDashboard({ slug }: { slug: string }) {
 
             {/* ── VOLUNTEERS ── */}
             {cardTab === "volunteers" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-                <div className="space-y-5">
-                  <div>
-                    <h3 className="font-serif text-xl font-bold text-ink">
-                      Add Volunteer
-                    </h3>
-                    <p className="font-mono text-xs text-ink/70 mt-1">
-                      Add volunteers with secure passwords to access the
-                      scanner.
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleCreateVolunteer} className="space-y-4">
-                    <div>
-                      <label className="block font-mono text-xs uppercase font-bold text-ink mb-1">
-                        Volunteer Name
-                      </label>
-                      <input
-                        type="text"
-                        value={newVolName}
-                        onChange={(e) => setNewVolName(e.target.value)}
-                        placeholder="e.g. rahul"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        required
-                        className="w-full px-3 py-2 bg-paper border-2 border-ink font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sea-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-mono text-xs uppercase font-bold text-ink mb-1">
-                        Password (min 8 chars)
-                      </label>
-                      <input
-                        type="password"
-                        value={newVolPass}
-                        onChange={(e) => setNewVolPass(e.target.value)}
-                        placeholder="••••••••••••"
-                        autoComplete="new-password"
-                        required
-                        minLength={8}
-                        className="w-full px-3 py-2 bg-paper border-2 border-ink font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sea-500"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={creatingVol}
-                      className="w-full py-2.5 bg-grove-600 text-paper font-mono font-bold text-xs uppercase tracking-wider border-2 border-ink shadow-[3px_3px_0px_0px_var(--color-ink)] hover:translate-x-px hover:translate-y-px hover:shadow-none transition-all disabled:opacity-50 cursor-pointer"
-                    >
-                      {creatingVol ? "Hashing & Saving..." : "+ Add Volunteer"}
-                    </button>
-
-                  </form>
-                </div>
-
-                <div>
-                  <h4 className="font-mono text-xs font-bold uppercase text-ink/80 mb-3">
-                    Existing Volunteers ({stats.volunteers.length})
-                  </h4>
-                  <ScrollArea
-                    size="sm"
-                    footer={
-                      <>
-                        <b className="text-ink">{stats.volunteers.length}</b>{" "}
-                        volunteer{stats.volunteers.length === 1 ? "" : "s"}
-                      </>
-                    }
-                  >
-                    {stats.volunteers.length === 0 ? (
-                      <p className="p-6 text-center font-mono text-xs text-ink/60 italic">
-                        No volunteers yet.
-                      </p>
-                    ) : (
-                      <ul className="divide-y divide-ink/20">
-                        {stats.volunteers.map((v) => (
-                          <li
-                            key={v._id}
-                            className="flex items-center justify-between gap-3 px-3 py-2.5 font-mono text-xs whitespace-nowrap"
-                          >
-                            <span className="font-bold text-ink truncate">
-                              @{v.name}
-                            </span>
-                            <span className="shrink-0 text-[10px] uppercase tracking-wider text-ink/50">
-                              {v.role}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </ScrollArea>
-                </div>
-              </div>
+              <Volunteers
+                slug={slug}
+                volunteers={stats.volunteers}
+                onChanged={fetchStats}
+              />
             )}
           </div>
         </div>

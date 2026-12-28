@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { hashPassword } from "@/lib/pin";
-import { newId, parsePid, userCategories } from "@/lib/ids";
+import { logAdmin } from "@/lib/adminLog";
+import { volunteerStatus } from "@/lib/volunteers";
+import { parsePid, userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
-import type { RosterEntry } from "@/lib/types";
+import type { RosterEntry, VolunteerDoc } from "@/lib/types";
 import {
   ATTENDANCE,
   DAY_IDS,
@@ -85,11 +86,14 @@ export async function GET() {
   }
 
   // 8. Volunteers list
-  const volunteers = await db
-    .collection("volunteers")
-    .find({}, { projection: { passwordHash: 0 } })
-    .sort({ name: 1 })
-    .toArray();
+  const volunteers = (
+    await db.collection<VolunteerDoc>("volunteers").find().sort({ name: 1 }).toArray()
+  ).map((v) => ({
+    // Only these: password and invite hashes never leave the server
+    _id: String(v._id),
+    name: v.name,
+    status: volunteerStatus(v),
+  }));
 
   // 9. Per-slot roster: eligible participants + their claim status
   const allClaims = await db
@@ -159,7 +163,7 @@ export async function GET() {
   });
 }
 
-// POST: Actions (toggle certificates, add volunteer)
+// POST: dashboard settings (volunteers are in ../volunteers)
 export async function POST(req: NextRequest) {
   const isAuth = await getAdminSession();
   if (!isAuth) {
@@ -181,6 +185,7 @@ export async function POST(req: NextRequest) {
         { $set: { certificatesReleased: currentState, updatedAt: new Date() } },
         { upsert: true },
       );
+    await logAdmin(db, req, currentState ? "Released certificates" : "Locked certificates");
     return NextResponse.json({ ok: true, certificatesReleased: currentState });
   }
 
@@ -196,6 +201,7 @@ export async function POST(req: NextRequest) {
         { $set: { adminLinkVisible: visible, updatedAt: new Date() } },
         { upsert: true },
       );
+    await logAdmin(db, req, visible ? "Showed Member Login" : "Hid Member Login");
     return NextResponse.json({ ok: true, adminLinkVisible: visible });
   }
 
@@ -212,6 +218,7 @@ export async function POST(req: NextRequest) {
         { $set: { activeMealSlot: slot, updatedAt: new Date() } },
         { upsert: true },
       );
+    await logAdmin(db, req, "Set live meal", slot);
     return NextResponse.json({ ok: true, activeMealSlot: slot });
   }
 
@@ -227,46 +234,8 @@ export async function POST(req: NextRequest) {
         { $set: { attendanceCategory: category, updatedAt: new Date() } },
         { upsert: true },
       );
+    await logAdmin(db, req, "Set attendance gate", category ?? "Off");
     return NextResponse.json({ ok: true, attendanceCategory: category });
-  }
-
-  if (body.action === "create-volunteer") {
-    const { name, password } = body;
-    if (!name || typeof name !== "string" || name.trim().length < 2) {
-      return NextResponse.json(
-        { error: "Volunteer name must be at least 2 characters" },
-        { status: 400 },
-      );
-    }
-    if (!password || typeof password !== "string" || password.length < 8) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters" },
-        { status: 400 },
-      );
-    }
-
-    const cleanName = name.trim().toLowerCase();
-    const existing = await db
-      .collection("volunteers")
-      .findOne({ name: cleanName });
-    if (existing) {
-      return NextResponse.json(
-        { error: `Volunteer '${cleanName}' already exists` },
-        { status: 400 },
-      );
-    }
-
-    const passwordHash = hashPassword(password);
-    await db.collection<{ _id: string; name: string; passwordHash: string; role: string; active: boolean; createdAt: Date }>("volunteers").insertOne({
-      _id: newId(), // same string ids as scripts/create-volunteer.ts
-      name: cleanName,
-      passwordHash,
-      role: "volunteer",
-      active: true,
-      createdAt: new Date(),
-    });
-
-    return NextResponse.json({ ok: true, volunteer: cleanName });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

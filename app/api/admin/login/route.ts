@@ -1,20 +1,27 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { db, type VolunteerDoc } from "@/lib/db";
-import { verifyPassword } from "@/lib/pin";
+import { hashPassword, verifyPassword } from "@/lib/pin";
 import { createSession } from "@/lib/auth";
 import { json, requireJson } from "@/lib/http";
-import { hit } from "@/lib/ratelimit";
+import { clientIp, hit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
-  name: z.string(),
-  password: z.string().optional(),
-  pin: z.string().optional(),
+  name: z.string().max(100),
+  password: z.string().max(200).optional(),
 });
 
-const DUMMY = "$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ012";
+// A real hash that matches no password: unknown names take as long as known ones
+const DUMMY = hashPassword(randomBytes(32).toString("hex"));
+
+const WINDOW_MS = 10 * 60 * 1000;
+/** Tries per 10 minutes. Volunteers on the venue Wi-Fi share one address. */
+const PER_NAME_AND_ADDRESS = 5;
+const PER_NAME = 30;
+const PER_ADDRESS = 100;
 
 export async function POST(req: Request) {
   const ctErr = requireJson(req);
@@ -26,7 +33,7 @@ export async function POST(req: Request) {
     return json({ ok: false, error: "Invalid request body" }, 400);
 
   const name = parsed.data.name.trim().toLowerCase();
-  const password = parsed.data.password || parsed.data.pin || "";
+  const password = parsed.data.password ?? "";
 
   if (!password) {
     return json({ ok: false, error: "Password is required" }, 400);
@@ -34,15 +41,18 @@ export async function POST(req: Request) {
 
   const d = await db();
 
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown";
-  const rateLimitKey = `login:${ip}:${name}`;
-  const rl = await hit(d, rateLimitKey, { max: 5, windowMs: 10 * 60 * 1000 });
-
-  if (!rl.allowed) {
-    return json({ ok: false, error: "Too many attempts" }, 429);
+  const ip = clientIp(req);
+  const pairKey = `login:${ip}:${name}`;
+  const nameKey = `login-name:${name}`;
+  // In this order: tries already refused for one address don't use up the
+  // name's allowance, so one address cannot lock a volunteer out everywhere
+  for (const [key, max] of [
+    [`login-ip:${ip}`, PER_ADDRESS],
+    [pairKey, PER_NAME_AND_ADDRESS],
+    [nameKey, PER_NAME],
+  ] as const) {
+    if (!(await hit(d, key, { max, windowMs: WINDOW_MS })).allowed)
+      return json({ ok: false, error: "Too many attempts" }, 429);
   }
 
   const vol = name
@@ -60,8 +70,9 @@ export async function POST(req: Request) {
     );
   }
 
-  await d.collection("login_attempts").deleteOne({ key: rateLimitKey });
-  // String(): volunteers created before the id fix were stored with an ObjectId
-  await createSession({ id: String(vol._id), name: vol.name });
+  await d
+    .collection("login_attempts")
+    .deleteMany({ key: { $in: [pairKey, nameKey] } });
+  await createSession(vol);
   return json({ ok: true });
 }
