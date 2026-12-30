@@ -38,7 +38,9 @@ function getDriveClient() {
     try {
       credentials = JSON.parse(raw.replace(/\\n/g, "\n"));
     } catch {
-      throw new Error("GOOGLE_SA_KEY must be a valid JSON string or base64-encoded JSON");
+      throw new Error(
+        "GOOGLE_SA_KEY must be a valid JSON string or base64-encoded JSON",
+      );
     }
   }
 
@@ -50,6 +52,9 @@ function getDriveClient() {
   return google.drive({ version: "v3", auth });
 }
 
+const FOLDER_TYPE = "application/vnd.google-apps.folder";
+
+/** Every file in the certificates folder and in the category folders inside it. */
 export async function listDriveCertificates(): Promise<
   { id: string; name: string }[]
 > {
@@ -60,23 +65,27 @@ export async function listDriveCertificates(): Promise<
 
   const drive = getDriveClient();
   const items: { id: string; name: string }[] = [];
-  let pageToken: string | undefined;
+  const folders = [folderId];
 
-  do {
-    const res = await drive.files.list({
-      q: `'${folderId}' in parents and trashed = false`,
-      fields: "nextPageToken, files(id, name)",
-      pageSize: 200,
-      pageToken,
-    });
+  for (const folder of folders) {
+    let pageToken: string | undefined;
+    do {
+      const res = await drive.files.list({
+        q: `'${folder}' in parents and trashed = false`,
+        fields: "nextPageToken, files(id, name, mimeType)",
+        pageSize: 200,
+        pageToken,
+      });
 
-    for (const file of res.data.files ?? []) {
-      if (file.id && file.name) {
-        items.push({ id: file.id, name: file.name });
+      for (const file of res.data.files ?? []) {
+        if (!file.id || !file.name) continue;
+        if (file.mimeType === FOLDER_TYPE)
+          folders.push(file.id); // visited later in this loop
+        else items.push({ id: file.id, name: file.name });
       }
-    }
-    pageToken = res.data.nextPageToken ?? undefined;
-  } while (pageToken);
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+  }
 
   return items;
 }

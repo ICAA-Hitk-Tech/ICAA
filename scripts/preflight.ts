@@ -71,12 +71,13 @@ async function main() {
   const volCount = await vols.countDocuments({
     role: "volunteer",
     active: true,
+    passwordHash: { $exists: true },
   });
   if (volCount > 0) {
     pass(`Volunteer accounts configured: ${volCount} volunteer(s)`);
   } else {
     warn(
-      "No volunteer accounts found (create one: npm run create-volunteer <name> <pin>)",
+      "No volunteer accounts found (invite them from the admin dashboard)",
     );
   }
 

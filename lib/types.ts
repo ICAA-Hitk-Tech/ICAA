@@ -28,11 +28,32 @@ export interface ClaimDoc {
 export interface VolunteerDoc {
   _id: string;
   name: string;
+  /** Missing until the volunteer sets one through their invite link */
   passwordHash?: string;
   role: "volunteer";
   active: boolean;
+  /** Raised to sign them out everywhere: older session cookies stop matching */
+  sessionVersion?: number;
+  /** SHA-256 of the unused invite token */
+  inviteHash?: string;
+  inviteExpires?: Date;
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export type VolunteerStatus = "active" | "invited" | "expired" | "disabled";
+
+/** Something an admin did in the dashboard */
+export interface AdminLogDoc {
+  at: Date;
+  action: string;
+  detail: string;
+  ip: string;
+}
+
+export interface AdminLogPage {
+  items: Array<{ _id: string; ts: string; action: string; detail: string; ip: string }>;
+  nextCursor: string | null;
 }
 
 export interface SettingsDoc {
@@ -230,8 +251,7 @@ export interface AdminStatsData {
   volunteers: Array<{
     _id: string;
     name: string;
-    role: string;
-    createdAt?: string;
+    status: VolunteerStatus;
   }>;
   /** Per-slot roster: who is eligible, served, and remaining */
   roster: Record<string, RosterEntry[]>;

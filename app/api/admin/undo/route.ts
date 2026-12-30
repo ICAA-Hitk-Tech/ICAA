@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db, type UserDoc, type ClaimDoc, type ScanLogDoc } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
+import { logAdmin } from "@/lib/adminLog";
 import { json, requireJson } from "@/lib/http";
 import { ID_RE } from "@/lib/ids";
 
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
       status: "UNDONE",
       userId: user._id,
     });
+    await logAdmin(d, req, "Undid meal", `${user.name}, ${slot}`);
   }
 
   return json({ ok: true, name: user.name });

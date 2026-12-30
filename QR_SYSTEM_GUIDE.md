@@ -77,7 +77,7 @@ scripts/seed-users.ts             CSV -> MongoDB, writes out/token_map.csv
 scripts/generate-qrs.ts           token map -> out/qrs/<CAT>/<PID>.png (one per PID)
 scripts/verify-qrs.ts             decodes every PNG and checks it
 scripts/make-contact-sheet.ts     A4 test print of all QRs
-scripts/create-volunteer.ts       volunteer logins
+scripts/split-certificates.ts     data/certificates/<CAT>.pdf -> out/certificates/<CAT>/<PID>.pdf
 scripts/sync-certificates.ts      Google Drive <PID>.pdf -> participants
 scripts/admin.ts                  CLI: report, find, undo, release, reissue, export
 scripts/preflight.ts              pre-event health check
@@ -88,6 +88,9 @@ lib/tokenmap.ts                   writes the token map
 lib/scan.ts                       the meal decision (OK / refused, and why)
 lib/mealAccess.ts                 on/off rules: manual switches + attendance gate
 lib/auth.ts, lib/http.ts          volunteer and admin sessions
+lib/volunteers.ts                 invites, disable, reset, sign out
+lib/ratelimit.ts                  login limits
+lib/adminLog.ts                   records what admins do
 lib/reissue.ts                    lost card: new code, everything moved to it
 lib/scannerSlug.ts                matches the secret staff URL
 lib/xlsx.ts                       writes the Excel export
@@ -156,12 +159,11 @@ npm run seed                            # 2. CSV -> database, writes out/token_m
 npm run generate-qrs                    # 3. one QR per PID -> out/qrs/<CAT>/<PID>.png
 npm run verify-qrs                      # 4. decode every QR and check it
 npm run contact-sheet                   # 5. optional: A4 test print, out/contact_sheet.pdf
-npm run create-volunteer "rahul" "a-long-password"   # 6. a scanner login (min 8 chars)
-npm run dev                             # 7. start the app
+npm run dev                             # 6. start the app
 ```
 
-Then sign in at `/<SCANNER_SLUG>/login` (see §8) and, in the admin dashboard,
-pick the live meal.
+Then sign in as admin at `/<SCANNER_SLUG>/login`, invite the volunteers (see §8)
+and pick the live meal.
 
 Files produced in `out/` (git-ignored):
 
@@ -170,6 +172,7 @@ Files produced in `out/` (git-ignored):
 | `token_map.csv` | `id,primary_pid,pids,name,roles,url`: **contains every secret code** | Nobody. Keep it safe; it can always be rebuilt by `npm run seed`. |
 | `qrs/<CAT>/<PID>.png` | One QR per PID, in one folder per category (e.g. `qrs/AUT/ICAA27_AUT_001.png`) | Badge printers |
 | `cards_for_designer.csv` | `pid,name,roles,qr_file,same_person_as` (no secrets) | Badge designer |
+| `certificates/<CAT>/<PID>.pdf` | One certificate per PID (§14) | Google Drive |
 | `contact_sheet.pdf` | All QRs on A4 | You, for test printing |
 
 ---
@@ -214,13 +217,43 @@ both from `/<SCANNER_SLUG>/login`:
 
 | Mode | Signs in with | Gets | Session |
 |---|---|---|---|
-| **Volunteer** | name + password (created by `create-volunteer` or the dashboard's Volunteers tab) | the scanner `/<SCANNER_SLUG>` | cookie `icaa_vol`, 12 h |
+| **Volunteer** | name + password (set through an invite link, see below) | the scanner `/<SCANNER_SLUG>` | cookie `icaa_vol`, 12 h |
 | **Admin** | `ADMIN_MASTER_KEY` | the dashboard `/<SCANNER_SLUG>/admin` | cookie `icaa_admin`, 24 h |
 
-- Logins are rate-limited: 5 failed attempts per 10 minutes per IP (stored in
-  `login_attempts`).
+- **Login limits**, per 10 minutes: 5 tries for one volunteer from one address,
+  30 for one volunteer from all addresses together, and 100 from one address.
+  The master key allows 5 from one address. Counters are in `login_attempts`.
+- A volunteer who is locked out can be let in at once with **Reset** (below).
+  Phones already signed in are not affected.
 - A volunteer session can never act as admin, and undo is admin-only.
 - Any other path (`/admin`, a wrong slug) is a 404.
+
+**Adding a volunteer.** An invite link is the only way. No admin can set or see
+a volunteer's password.
+
+1. Dashboard → **Volunteers** → enter a name → **Create invite link**. The name
+   becomes their username.
+2. Copy or share the link and send it yourself, for example on WhatsApp. The site
+   sends no email and stores no email address or phone number.
+3. They open it and choose a password (8 or more characters, without their
+   username in it). The scanner opens, and their status becomes **Active**.
+
+The link works **once**, expires after **24 hours**, and is shown to the admin
+only once; the database keeps only a hash of it. Whoever opens it first gets the
+account, so send it privately, never to a group. If it is lost, has expired, or
+the wrong person used it, press **New link** or **Reset**.
+
+**Cutting off access** (same tab). Each takes effect on the volunteer's next
+request, because the account is checked every time:
+
+| Button | Signed out everywhere | Can sign in again |
+|---|---|---|
+| **Sign out** | Yes | Yes, with the same password |
+| **Reset** / **New link** | Yes | Only after using the new link. The old password and old link stop working |
+| **Disable** | Yes | No, until you press **Enable**. The old password then works again |
+
+**Lost phone:** press **Reset**. **Someone should no longer have access:** press
+**Disable**. Meals they recorded are kept either way.
 
 ---
 
@@ -328,8 +361,8 @@ the system "reduce motion" setting).
 | **Member Login on the website** (in Overview) | Switch that shows or hides a small **Member Login** link in the footer's bottom bar, for staff who can't use the secret address. On: it opens `/<SCANNER_SLUG>` (sign-in still needed; the Admin tab takes the master key). Off: the link is gone. The secret address works either way. Off by default; changes show within about 30 s. |
 | **Meal Roster** | Who is served / remaining for a meal, filtered by category, status, name or PID, with an **Export CSV** button. **Undo** on served rows (admin only, asks for confirmation, logged as `UNDONE` by `admin`). |
 | **Meal Access** | §10. |
-| **Audit Trail** | Every scan and attendance mark, live, loads more on scroll; filter by meal, result and name. |
-| **Volunteers** | Create volunteer logins (password min 8 chars); list of accounts. |
+| **Audit Trail** | Every scan and attendance mark, live, loads more on scroll; filter by meal, result and name. **Admin actions** in the same tab lists sign-ins with the master key, wrong keys, exports and every change made in the dashboard. Everyone shares one master key, so it shows the address, not the person. |
+| **Volunteers** | Invite volunteers by link; sign out, reset or disable them (§8). |
 | **Export** | Header link **Export all meals (Excel)** (just "Export" on phones): an `.xlsx` with a Summary sheet (registered / served / remaining per meal) and one sheet per meal. Roster tab **Export CSV**: just the current meal and filters, as CSV that opens cleanly in Excel. Columns: Name, PID, Categories, Roles, Served, Served at (IST), Served by. No secret codes. |
 
 Feedback uses toasts (bottom-right; above the tab bar on phones), and risky
@@ -399,13 +432,29 @@ person stops working** (both ORG and REV for Pallavi). Re-run
 
 ## 14. Certificates
 
-1. Put each certificate in the Drive folder as `<PID>.pdf` (e.g.
-   `ICAA27_REV_002.pdf`) and share the folder with the service account as
-   Viewer.
-2. `npm run sync-certs` (add `--dry` to preview). It matches each file to the
+1. **Split.** Get one merged PDF per category, one page per person, **in PID
+   order**, and save each as `data/certificates/<CAT>.pdf` (`AUT.pdf`,
+   `ORG.pdf`…). Then:
+
+   ```bash
+   npm run split-certs          # every PDF in that folder
+   npm run split-certs ORG      # only one category
+   ```
+
+   Page 1 of `ORG.pdf` becomes `out/certificates/ORG/ICAA27_ORG_001.pdf`, page 2
+   the next ORG PID in the CSV, and so on. If a category's pages and PIDs differ
+   in number, that category is reported and skipped; the others are still split.
+   It prints page, PID and name: **compare these with the PDFs**, because it
+   cannot tell if two pages are swapped. Running it again replaces the old files.
+2. **Upload.** Open the Drive folder (`DRIVE_FOLDER_ID`) in a browser and drag in
+   the category folders from `out/certificates/`. The folder must be shared with
+   the service account as Viewer. The site only reads from Drive: a service
+   account has no storage of its own, so it cannot upload. To replace a
+   certificate, delete the old file in Drive first.
+3. **Link.** `npm run sync-certs` (add `--dry` to preview). It matches each file to the
    person who owns that PID and stores it under that PID. It reports
    `MATCHED`, `ORPHAN` (no such PID), `DUPLICATE` and `MISSING` (PID with no PDF).
-3. Release them: dashboard → Certificates → Release, or `npm run admin release on`.
+4. **Release.** Dashboard → Certificates → Release, or `npm run admin release on`.
 
 **Keynote speakers (KNS):** their QR opens a **thank-you page** (in
 `app/certificates/[id]/ThankYou.tsx`) thanking them by name for their keynote
@@ -444,14 +493,15 @@ npm run preflight                          # health check before the event
 | Collection | One document per | Notes |
 |---|---|---|
 | `users` | participant | `_id` = secret code, `name`, `PIDs`, `foodSlots`, `certs.<PID>` |
-| `volunteers` | volunteer login | hashed password (scrypt), `active` |
+| `volunteers` | volunteer login | hashed password (bcrypt), `active`, `sessionVersion`, `inviteHash`, `inviteExpires` |
 | `meal_claims` | meal served | unique on (userId, slot) |
 | `scan_log` | scan / attendance mark / undo | the audit trail |
 | `settings` | one doc `_id: "flags"` | `activeMealSlot`, `certificatesReleased`, `attendanceCategory`, `adminLinkVisible` |
 | `meal_blocks` | manual OFF | `_id` = `<slot>:<userId>` |
 | `meal_allows` | manual ON | `_id` = `<slot>:<userId>` |
 | `attendance` | person present on a day | `_id` = `<day>:<userId>` |
-| `login_attempts` | rate-limit window | |
+| `login_attempts` | rate-limit window | `_id` = what is being limited |
+| `admin_log` | admin action | `at`, `action`, `detail`, `ip` |
 
 `users`, `volunteers`, `scan_log` and `login_attempts` also hold the indexes
 listed in `lib/models/`. They are created by `npm run seed`. Starting over on staging = drop the
@@ -470,7 +520,7 @@ npm run lint
 ```
 
 The e2e suite (sign-in, scanning, meal access, attendance gate, dashboard,
-exports, reissue) creates its own temporary participants (`_id` prefix `0e2e`), restores
+exports, reissue, invites, login limits) creates its own temporary participants (`_id` prefix `0e2e`), restores
 the settings it changed and deletes everything it made. Point it elsewhere with
 `E2E_BASE_URL`.
 
@@ -494,13 +544,13 @@ people get QRs too.
 2. `npm run validate-master`, `npm run seed`, `npm run generate-qrs`,
    `npm run verify-qrs`. Send `out/qrs/` and `out/cards_for_designer.csv` to
    the printers. Back up `out/token_map.csv` privately.
-3. Create volunteer logins; test one scan per category on a real phone.
+3. Invite the volunteers and check that each shows **Active**; test one scan per category on a real phone.
 4. `npm run preflight`.
 5. Each meal: admin sets the live meal. If the attendance gate is on, the
    attendance desk marks the gated category before the meal opens.
 6. If some staff cannot use the secret address, switch on **Member Login on the
    website** (§11) for the event days.
-7. After the event: `npm run sync-certs`, then release certificates. Switch
+7. After the event: split, upload and sync the certificates, then release them (§14). Switch
    Member Login off, and change `SCANNER_SLUG` (§19).
 
 ---
@@ -509,15 +559,16 @@ people get QRs too.
 
 - **The secret address is only a convenience.** It keeps the staff pages out of
   sight, but the logins are what protect them. Use a strong `ADMIN_MASTER_KEY`
-  and long volunteer passwords.
+  and send invite links privately.
 - **The address can be found.** `/manifest.webmanifest`, which makes the staff
   app installable, is public and contains it. It is also given out while
   **Member Login on the website** is on. Change `SCANNER_SLUG` after each event,
   then redeploy.
 - **Changing `SCANNER_SLUG`** does not affect printed QR codes. Staff need the new
   address, and anyone who installed the app must install it again.
-- **Changing `AUTH_SECRET`** signs everyone out at once. Use it if a staff phone is
-  lost during the event.
+- **A lost volunteer phone:** Reset or Disable that volunteer (§8).
+- **A lost admin phone, or a leaked master key:** change `ADMIN_MASTER_KEY` and
+  `AUTH_SECRET`, then redeploy. Changing `AUTH_SECRET` signs everyone out.
 - **`out/token_map.csv` is the most sensitive file.** Anyone holding a secret code
   can open that person's certificate page.
 - **Search engines:** the staff and certificate pages are marked `noindex` and are
@@ -596,9 +647,10 @@ as `POST /api/admin/stats` with an `action`.
 
 | File in `app/[scannerSlug]/admin/` | Part |
 |---|---|
-| `AdminDashboard.tsx` | Page, overview, roster, volunteers |
+| `AdminDashboard.tsx` | Page, overview, roster |
+| `Volunteers.tsx` | Invites and cutting off access |
 | `MealAccess.tsx` | Meal switches and the attendance gate |
-| `AuditLog.tsx` | Audit trail |
+| `AuditLog.tsx`, `AdminLog.tsx` | Scans, and admin actions |
 | `Switch.tsx`, `Dropdown.tsx`, `ScrollArea.tsx` | Shared controls |
 | `Toasts.tsx`, `Confirm.tsx` | Messages, and "Are you sure?" dialogs |
 
@@ -612,7 +664,10 @@ as `POST /api/admin/stats` with an `action`.
 | `GET /api/admin/search`, `/me` | Volunteer | Find a participant; who is signed in |
 | `GET /api/scan/stats` | Volunteer | Counts for the scanner |
 | `GET`, `POST /api/attendance` | Volunteer | Attendance counts; mark present |
-| `GET`, `POST /api/admin/stats` | Admin | Dashboard data; change settings; add volunteers |
+| `GET`, `POST /api/admin/stats` | Admin | Dashboard data; change settings |
+| `POST /api/admin/volunteers` | Admin | Invite, reset, sign out, disable, enable |
+| `GET /api/admin/activity` | Admin | Admin actions |
+| `POST /api/invite` | Anyone with an invite link | Check the link; set the password |
 | `GET`, `POST /api/admin/meal-access` | Admin | Meal switches |
 | `POST /api/admin/undo` | Admin | Undo a meal |
 | `GET /api/admin/logs`, `/export-claims` | Admin | Audit trail; Excel and CSV exports |
@@ -632,7 +687,7 @@ Settings are fields on one document, `settings` / `flags`. `adminLinkVisible`
 2. Add a function that reads it to `lib/flags.ts`. A missing value must mean the
    safe choice.
 3. In `app/api/admin/stats/route.ts`, return it from `GET` and add an `action` to
-   `POST` that checks the value.
+   `POST` that checks the value and calls `logAdmin()`.
 4. Add the control to `AdminDashboard.tsx`. Ask for confirmation if the change
    affects the public.
 5. Add a test to `tests/e2e/05-admin-dashboard.test.ts`, and update this guide.
@@ -656,7 +711,7 @@ Raise `CACHE_VERSION` when you change that file, so phones drop their old copies
 | Scanning either of a person's cards gives "Already served" | Correct: one meal per person, whichever card. |
 | `generate-qrs` refuses a colour | Too light against white; pick a darker shade (contrast ≥ 4). |
 | A printed card stopped working | The person was reissued (§13) or the database was reset. Regenerate and reprint. |
-| Volunteer cannot sign in | Wrong password or 5 failed tries in 10 minutes; wait, or reset with `create-volunteer` (same name, new password). |
+| Volunteer cannot sign in | Wrong password, too many tries, or disabled. Check their status in the Volunteers tab, and press **Reset** or **Enable**. |
 | Member Login does not appear in the footer | The switch is off, or it was changed less than 30 seconds ago. Reload the page. |
 | Old code or hydration errors on localhost | The service worker had old files. Reload twice, or clear the site data in DevTools. |
 

@@ -31,6 +31,7 @@ describe("admin pages and APIs refuse anyone who is not admin", () => {
     "/api/admin/logs",
     "/api/admin/meal-access?slot=D1_LUNCH",
     "/api/admin/export-claims",
+    "/api/admin/activity",
   ];
 
   it.each(adminGets)("GET %s → 401 without a session", async (url) => {
@@ -70,6 +71,7 @@ describe("admin pages and APIs refuse anyone who is not admin", () => {
       ["/api/admin/stats", { action: "set-admin-link", visible: true }],
       ["/api/admin/stats", { action: "set-attendance-category", category: "KNS" }],
       ["/api/admin/meal-access", { action: "enable-all", slot: "D1_LUNCH" }],
+      ["/api/admin/volunteers", { action: "invite", name: "e2e-by-volunteer" }],
     ] as const) {
       expect((await post(url, vol, body)).status, url).toBe(401);
     }
@@ -146,20 +148,19 @@ describe("volunteer accounts", () => {
   const name = `${VOL_PREFIX}login-${Date.now().toString(36)}`;
   const password = randomPassword();
 
-  it("admin creates a volunteer", async () => {
-    const r = await post("/api/admin/stats", admin, { action: "create-volunteer", name: `  ${name.toUpperCase()} `, password });
+  it("admin invites a volunteer, who sets a password", async () => {
+    const r = await post("/api/admin/volunteers", admin, { action: "invite", name: `  ${name.toUpperCase()} ` });
     expect(r.status).toBe(200);
     expect(r.body.volunteer).toBe(name); // trimmed + lower-cased
-    const list = (await get("/api/admin/stats", admin)).body.volunteers as { name: string; passwordHash?: string }[];
-    const v = list.find((x) => x.name === name);
-    expect(v).toBeTruthy();
-    expect(v).not.toHaveProperty("passwordHash"); // hash never leaves the server
+    expect((await post("/api/invite", undefined, { token: r.body.invite, password })).status).toBe(200);
+    const v = (await get("/api/admin/stats", admin)).body.volunteers.find((x: { name: string }) => x.name === name);
+    // hashes never leave the server
+    expect(v).toEqual({ _id: expect.any(String), name, status: "active" });
   });
 
-  it("refuses duplicates, short names and short passwords", async () => {
-    expect((await post("/api/admin/stats", admin, { action: "create-volunteer", name, password })).status).toBe(400);
-    expect((await post("/api/admin/stats", admin, { action: "create-volunteer", name: "x", password })).status).toBe(400);
-    expect((await post("/api/admin/stats", admin, { action: "create-volunteer", name: `${name}-2`, password: "short" })).status).toBe(400);
+  it("refuses duplicates and short names", async () => {
+    expect((await post("/api/admin/volunteers", admin, { action: "invite", name })).status).toBe(400);
+    expect((await post("/api/admin/volunteers", admin, { action: "invite", name: "x" })).status).toBe(400);
   });
 
   it("the volunteer signs in and gets a working session", async () => {

@@ -5,7 +5,8 @@ import {
   getAdminSession,
 } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { hit } from "@/lib/ratelimit";
+import { logAdmin } from "@/lib/adminLog";
+import { clientIp, hit } from "@/lib/ratelimit";
 import crypto from "crypto";
 
 const LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
@@ -32,11 +33,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      req.headers.get("x-real-ip") ??
-      "unknown";
-    const rateLimitKey = `admin-login:${ip}`;
+    const rateLimitKey = `admin-login:${clientIp(req)}`;
     const d = await db();
     const rl = await hit(d, rateLimitKey, LIMIT);
     if (!rl.allowed) {
@@ -52,6 +49,7 @@ export async function POST(req: NextRequest) {
       crypto.timingSafeEqual(keyBuf, masterBuf);
 
     if (!isMatch) {
+      await logAdmin(d, req, "Wrong master key");
       await new Promise((r) => setTimeout(r, 600));
       return NextResponse.json(
         { error: "Invalid admin master key" },
@@ -61,6 +59,7 @@ export async function POST(req: NextRequest) {
 
     await d.collection("login_attempts").deleteOne({ key: rateLimitKey });
     await createAdminSession();
+    await logAdmin(d, req, "Signed in");
     return NextResponse.json({ ok: true });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "Authentication error";

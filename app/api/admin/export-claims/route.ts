@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
+import { logAdmin } from "@/lib/adminLog";
 import { getDb } from "@/lib/db";
 import { userCategories } from "@/lib/ids";
 import { buildXlsx, type Cell, type Sheet } from "@/lib/xlsx";
@@ -55,6 +56,7 @@ export async function GET(req: NextRequest) {
     statusParam === "served" || statusParam === "remaining" ? statusParam : null;
 
   const db = await getDb();
+  await logAdmin(db, req, "Exported meals", slot ?? "All meals");
   const users = await db
     .collection("users")
     .find({}, { projection: { name: 1, PIDs: 1, foodSlots: 1 } })

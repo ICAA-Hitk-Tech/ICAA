@@ -85,6 +85,7 @@ export async function cleanTestData(d: Db) {
     }),
     d.collection("volunteers").deleteMany({ name: { $regex: `^${VOL_PREFIX}` } }),
     d.collection("login_attempts").deleteMany({ key: { $regex: "e2e" } }),
+    d.collection("admin_log").deleteMany({ ip: { $regex: "^e2e-" } }),
   ]);
 }
 
@@ -113,8 +114,11 @@ export async function adminCookie(): Promise<string> {
   return `icaa_admin=${jwt}`;
 }
 
-/** Volunteer session cookie, as the volunteer login issues it. */
+/** Volunteer session cookie, as the volunteer login issues it (the account must exist). */
 export async function volunteerCookie(name = `${VOL_PREFIX}scanner`): Promise<string> {
+  await (await testDb())
+    .collection<{ _id: string }>("volunteers")
+    .updateOne({ name }, { $setOnInsert: { _id: name, role: "volunteer", active: true } }, { upsert: true });
   return `icaa_vol=${await signedToken({ name, role: "volunteer" }, name)}`;
 }
 
@@ -163,7 +167,8 @@ export async function call<T = any>(
   url: string,
   opts: { cookie?: string; json?: unknown; raw?: string; contentType?: string; headers?: Record<string, string> } = {},
 ): Promise<Res<T>> {
-  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+  // Marks what the suite does in admin_log and login_attempts, for the clean-up
+  const headers: Record<string, string> = { "x-forwarded-for": "e2e-client", ...(opts.headers ?? {}) };
   if (opts.cookie) headers.cookie = opts.cookie;
   let body: string | undefined;
   if (opts.json !== undefined) {
