@@ -77,6 +77,7 @@ scripts/seed-users.ts             CSV -> MongoDB, writes out/token_map.csv
 scripts/generate-qrs.ts           token map -> out/qrs/<CAT>/<PID>.png (one per PID)
 scripts/verify-qrs.ts             decodes every PNG and checks it
 scripts/make-contact-sheet.ts     A4 test print of all QRs
+scripts/split-certificates.ts     data/certificates/<CAT>.pdf -> out/certificates/<CAT>/<PID>.pdf
 scripts/sync-certificates.ts      Google Drive <PID>.pdf -> participants
 scripts/admin.ts                  CLI: report, find, undo, release, reissue, export
 scripts/preflight.ts              pre-event health check
@@ -171,6 +172,7 @@ Files produced in `out/` (git-ignored):
 | `token_map.csv` | `id,primary_pid,pids,name,roles,url`: **contains every secret code** | Nobody. Keep it safe; it can always be rebuilt by `npm run seed`. |
 | `qrs/<CAT>/<PID>.png` | One QR per PID, in one folder per category (e.g. `qrs/AUT/ICAA27_AUT_001.png`) | Badge printers |
 | `cards_for_designer.csv` | `pid,name,roles,qr_file,same_person_as` (no secrets) | Badge designer |
+| `certificates/<CAT>/<PID>.pdf` | One certificate per PID (§14) | Google Drive |
 | `contact_sheet.pdf` | All QRs on A4 | You, for test printing |
 
 ---
@@ -430,13 +432,29 @@ person stops working** (both ORG and REV for Pallavi). Re-run
 
 ## 14. Certificates
 
-1. Put each certificate in the Drive folder as `<PID>.pdf` (e.g.
-   `ICAA27_REV_002.pdf`) and share the folder with the service account as
-   Viewer.
-2. `npm run sync-certs` (add `--dry` to preview). It matches each file to the
+1. **Split.** Get one merged PDF per category, one page per person, **in PID
+   order**, and save each as `data/certificates/<CAT>.pdf` (`AUT.pdf`,
+   `ORG.pdf`…). Then:
+
+   ```bash
+   npm run split-certs          # every PDF in that folder
+   npm run split-certs ORG      # only one category
+   ```
+
+   Page 1 of `ORG.pdf` becomes `out/certificates/ORG/ICAA27_ORG_001.pdf`, page 2
+   the next ORG PID in the CSV, and so on. If a category's pages and PIDs differ
+   in number, that category is reported and skipped; the others are still split.
+   It prints page, PID and name: **compare these with the PDFs**, because it
+   cannot tell if two pages are swapped. Running it again replaces the old files.
+2. **Upload.** Open the Drive folder (`DRIVE_FOLDER_ID`) in a browser and drag in
+   the category folders from `out/certificates/`. The folder must be shared with
+   the service account as Viewer. The site only reads from Drive: a service
+   account has no storage of its own, so it cannot upload. To replace a
+   certificate, delete the old file in Drive first.
+3. **Link.** `npm run sync-certs` (add `--dry` to preview). It matches each file to the
    person who owns that PID and stores it under that PID. It reports
    `MATCHED`, `ORPHAN` (no such PID), `DUPLICATE` and `MISSING` (PID with no PDF).
-3. Release them: dashboard → Certificates → Release, or `npm run admin release on`.
+4. **Release.** Dashboard → Certificates → Release, or `npm run admin release on`.
 
 **Keynote speakers (KNS):** their QR opens a **thank-you page** (in
 `app/certificates/[id]/ThankYou.tsx`) thanking them by name for their keynote
@@ -532,7 +550,7 @@ people get QRs too.
    attendance desk marks the gated category before the meal opens.
 6. If some staff cannot use the secret address, switch on **Member Login on the
    website** (§11) for the event days.
-7. After the event: `npm run sync-certs`, then release certificates. Switch
+7. After the event: split, upload and sync the certificates, then release them (§14). Switch
    Member Login off, and change `SCANNER_SLUG` (§19).
 
 ---

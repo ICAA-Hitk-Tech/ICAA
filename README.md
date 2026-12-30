@@ -177,6 +177,7 @@ Examples and details are in
 | `npm run generate-qrs` | Make the QR images in `out/qrs/` |
 | `npm run verify-qrs` | Read every QR image back and check it |
 | `npm run contact-sheet` | A4 test print of all QR codes |
+| `npm run split-certs` | Split the merged PDFs in `data/certificates/` into one certificate per person |
 | `npm run sync-certs` | Match certificate PDFs in Google Drive to participants |
 | `npm run admin report` | Meal counts. More commands are in the [guide](./QR_SYSTEM_GUIDE.md#15-command-line-admin) |
 | `npm run preflight` | Health check before the event |
