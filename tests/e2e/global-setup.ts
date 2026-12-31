@@ -28,6 +28,8 @@ export default async function setup() {
   const settings = await d.collection<{ _id: string }>("settings").findOne({ _id: "flags" });
 
   await cleanTestData(d);
+  // "One meal per person": npm run seed makes this rule, but a wiped database has none
+  await d.collection("meal_claims").createIndex({ userId: 1, slot: 1 }, { unique: true });
   await d
     .collection<{ _id: string }>("users")
     .insertMany(ALL_TEST_USERS.map((u) => ({ ...u, PIDs: [...u.PIDs], foodSlots: [...u.foodSlots], createdAt: new Date() })));

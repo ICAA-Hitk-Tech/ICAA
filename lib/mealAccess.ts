@@ -55,13 +55,13 @@ const istDate = (d: Date) =>
 /** The conference day whose meals fall on today's date (IST), if any. */
 export function dayForDate(now: Date = new Date()): string | null {
   const today = istDate(now);
-  const slot = MEAL_SLOTS.find((s) => istDate(new Date(s.from)) === today);
+  const slot = MEAL_SLOTS.find((s) => s.date === today);
   return slot ? slotDay(slot.id) : null;
 }
 
-/** Day used for attendance: today's conference day, else the active slot's day. */
-export function attendanceDay(activeSlot: string, now = new Date()): string {
-  return dayForDate(now) ?? slotDay(activeSlot);
+/** Day used for attendance: today's conference day, else the live meal's day, else the first. */
+export function attendanceDay(activeSlot: string | null, now = new Date()): string {
+  return dayForDate(now) ?? slotDay(activeSlot ?? SLOT_IDS[0]);
 }
 
 /* ── Gate category ───────────────────────────────────────────────── */

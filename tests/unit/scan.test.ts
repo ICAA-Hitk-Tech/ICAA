@@ -17,7 +17,7 @@ function deps(over: Partial<ScanDeps> = {}) {
     findClaim: async (u, s) => claims.get(`${u}:${s}`) ?? null,
     access: async () => "on",
     now: () => INSIDE_D1,
-    ignoreWindow: false,
+    liveSlot: "D1_LUNCH",
     ...over,
   };
   return d;
@@ -26,7 +26,7 @@ const run = (d: ScanDeps, id: unknown, slot: unknown = "D1_LUNCH") =>
   processScan(d, { id, slot, volunteer: "vol" });
 
 describe("processScan", () => {
-  it("serves an eligible participant inside the window", async () => {
+  it("serves an eligible participant for the live meal", async () => {
     expect(await run(deps(), ID)).toEqual({ status: "OK", name: "Test Person" });
   });
 
@@ -41,7 +41,7 @@ describe("processScan", () => {
 
   it("rejects unknown slots before anything else", async () => {
     expect((await run(deps(), ID, "D9_BRUNCH")).status).toBe("BAD_SLOT");
-    expect((await run(deps(), ID, null)).status).toBe("BAD_SLOT");
+    expect((await run(deps(), ID, 1)).status).toBe("BAD_SLOT");
   });
 
   it.each([["short"], ["A".repeat(32)], ["g".repeat(32)], [123], [null], ["a".repeat(33)]])(
@@ -55,26 +55,22 @@ describe("processScan", () => {
     expect((await run(deps(), "b".repeat(32))).status).toBe("INVALID");
   });
 
-  it("refuses outside the serving window (before and after)", async () => {
-    for (const t of ["2027-01-06T11:59:00+05:30", "2027-01-06T15:31:00+05:30", "2027-01-07T13:00:00+05:30"]) {
-      const r = await run(deps({ now: () => new Date(t) }), ID);
-      expect(r.status, t).toBe("WRONG_TIME");
-    }
+  it("refuses every meal while all are switched off", async () => {
+    for (const slot of [null, "D1_LUNCH", "D2_LUNCH"])
+      expect((await run(deps({ liveSlot: null }), ID, slot)).status).toBe("MEAL_OFF");
   });
 
-  it("accepts exactly at the window edges", async () => {
-    for (const t of ["2027-01-06T12:00:00+05:30", "2027-01-06T15:30:00+05:30"]) {
-      expect((await run(deps({ now: () => new Date(t) }), ID)).status, t).toBe("OK");
-    }
+  it("refuses a meal that is not the live one", async () => {
+    for (const slot of [null, "D1_LUNCH"])
+      expect((await run(deps({ liveSlot: "D2_LUNCH" }), ID, slot)).status).toBe("MEAL_CHANGED");
   });
 
-  it("ignores the window when told to (testing switch)", async () => {
-    const r = await run(deps({ ignoreWindow: true, now: () => new Date("2020-01-01") }), ID);
-    expect(r.status).toBe("OK");
+  it("has no fixed hours: a live meal is accepted at any time", async () => {
+    expect((await run(deps({ now: () => new Date("2020-01-01") }), ID)).status).toBe("OK");
   });
 
   it("refuses a meal the participant did not register for", async () => {
-    const r = await run(deps({ ignoreWindow: true }), ID, "D2_DINNER");
+    const r = await run(deps({ liveSlot: "D2_DINNER" }), ID, "D2_DINNER");
     expect(r.status).toBe("NOT_ELIGIBLE");
   });
 
@@ -87,7 +83,7 @@ describe("processScan", () => {
   });
 
   it("checks eligibility before the access gate (clear message)", async () => {
-    const r = await run(deps({ ignoreWindow: true, access: async () => "absent" }), ID, "D2_DINNER");
+    const r = await run(deps({ liveSlot: "D2_DINNER", access: async () => "absent" }), ID, "D2_DINNER");
     expect(r.status).toBe("NOT_ELIGIBLE");
   });
 

@@ -59,7 +59,7 @@ export interface AdminLogPage {
 export interface SettingsDoc {
   _id: string; // "flags"
   certificatesReleased?: boolean;
-  activeMealSlot?: string;
+  activeMealSlot?: string | null;
   /** Category whose meals need attendance first (null/absent = gate off) */
   attendanceCategory?: string | null;
   /** "Member Login" link in the public footer (absent = hidden) */
@@ -120,7 +120,8 @@ export type ScanStatus =
   | "OK"
   | "ALREADY_CLAIMED"
   | "NOT_ELIGIBLE"
-  | "WRONG_TIME"
+  | "MEAL_OFF" // every meal is switched off
+  | "MEAL_CHANGED" // the phone still had the previous meal
   | "INVALID"
   | "BAD_SLOT"
   | "BLOCKED"
@@ -168,8 +169,8 @@ export interface ScanResult {
 }
 
 export interface SlotStats {
-  slot: string;
-  activeSlot?: string;
+  slot: string | null;
+  activeSlot: string | null;
   eligible: number;
   claimed: number;
   remaining: number;
@@ -247,7 +248,7 @@ export interface AdminStatsData {
   eligiblePerSlot: Record<string, number>;
   certificatesReleased: boolean;
   adminLinkVisible: boolean;
-  activeMealSlot: string;
+  activeMealSlot: string | null;
   volunteers: Array<{
     _id: string;
     name: string;

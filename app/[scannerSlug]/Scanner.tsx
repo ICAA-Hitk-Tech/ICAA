@@ -83,17 +83,19 @@ function describe(r: Result): { tone: "ok" | "warn" | "bad"; text: string } {
     case "NOT_ELIGIBLE":
       return { tone: "bad", text: "Not eligible for this meal" };
     case "BLOCKED":
-      return { tone: "bad", text: "Meal turned off by admin · Do not serve" };
+      return { tone: "bad", text: "Not eligible for this meal" };
     case "NO_ATTENDANCE":
-      return { tone: "bad", text: "Attendance not marked · Do not serve" };
-    case "WRONG_TIME":
-      return { tone: "bad", text: "Outside serving window" };
+      return { tone: "bad", text: "Attendance not marked; Do not serve" };
+    case "MEAL_OFF":
+      return { tone: "bad", text: "No meal is live; Do not serve" };
+    case "MEAL_CHANGED":
+      return { tone: "warn", text: "Live meal changed; Scan again" };
     case "BAD_SLOT":
       return { tone: "bad", text: "Meal slot not active" };
     case "NETWORK":
-      return { tone: "bad", text: r.detail || "Network error · Try again" };
+      return { tone: "bad", text: r.detail || "Network error; Try again" };
     default:
-      return { tone: "bad", text: "Invalid code · Scan again" };
+      return { tone: "bad", text: "Invalid code; Scan again" };
   }
 }
 
@@ -127,11 +129,11 @@ function getServerOnlineSnapshot() {
 export default function Scanner({
   volunteer,
   slug,
-  initialSlot = MEAL_SLOTS[0].id,
+  initialSlot,
 }: {
   volunteer: string;
   slug: string;
-  initialSlot?: string;
+  initialSlot: string | null;
 }) {
   const [slot, setSlot] = useState(initialSlot);
   const [result, setResult] = useState<Result | null>(null);
@@ -284,9 +286,9 @@ export default function Scanner({
 
   // Fetch slot stats
   const fetchStats = useCallback(
-    async (currentSlot: string) => {
+    async () => {
       try {
-        const res = await fetch(`/api/scan/stats?slot=${currentSlot}`);
+        const res = await fetch("/api/scan/stats");
         if (res.status === 401) {
           window.location.href = `/${slug}/login`;
           return;
@@ -294,9 +296,7 @@ export default function Scanner({
         if (res.ok) {
           const data: Stats = await res.json();
           setStats(data);
-          if (data.activeSlot && data.activeSlot !== slotRef.current) {
-            setSlot(data.activeSlot);
-          }
+          setSlot(data.activeSlot);
         }
       } catch {
         // ignore
@@ -307,9 +307,9 @@ export default function Scanner({
 
   useEffect(() => {
     let ignore = false;
-    (async () => {
+    const tick = async () => {
       try {
-        const res = await fetch(`/api/scan/stats?slot=${slot}`);
+        const res = await fetch("/api/scan/stats");
         if (res.status === 401) {
           window.location.href = `/${slug}/login`;
           return;
@@ -317,18 +317,19 @@ export default function Scanner({
         if (res.ok && !ignore) {
           const data: Stats = await res.json();
           setStats(data);
-          if (data.activeSlot && data.activeSlot !== slotRef.current) {
-            setSlot(data.activeSlot);
-          }
+          setSlot(data.activeSlot);
         }
       } catch {
         // ignore
       }
-    })();
+    };
+    tick();
+    const t = setInterval(tick, 10_000); // follow the admin's meal switches
     return () => {
       ignore = true;
+      clearInterval(t);
     };
-  }, [slot, slug]);
+  }, [slug]);
 
   // Auto-clear toast result after 6s
   useEffect(() => {
@@ -380,7 +381,9 @@ export default function Scanner({
               ),
             );
         }
-        fetchStats(slotRef.current);
+        // Let the same card be scanned again straight away
+        if (r.status === "MEAL_CHANGED") lastScan.current = { id: "", t: 0 };
+        fetchStats();
       } catch {
         setResult(
           attendance
@@ -524,7 +527,7 @@ export default function Scanner({
   };
 
 
-  const slotName = MEAL_SLOTS.find((s) => s.id === slot)?.label || slot;
+  const slotName = MEAL_SLOTS.find((s) => s.id === slot)?.label ?? "No meal live";
   const pct =
     stats && stats.eligible > 0
       ? Math.min(100, Math.round((stats.claimed / stats.eligible) * 100))
@@ -602,7 +605,7 @@ export default function Scanner({
         title="Headcount Metrics"
         right={
           <button
-            onClick={() => fetchStats(slot)}
+            onClick={() => fetchStats()}
             className="w-8 h-8 inline-flex items-center justify-center hover:bg-ink/5 cursor-pointer"
             aria-label="Refresh stats"
           >
@@ -750,10 +753,11 @@ export default function Scanner({
           {searchResults.map((u) => {
             if (mode === "attendance" && att)
               return <AttendanceRow key={u.id} u={u} day={att.day} dayName={att.dayLabel} />;
-            const alreadyClaimed = u.claimedSlots.includes(slot);
-            const blocked = u.blockedSlots?.includes(slot) ?? false;
-            const absent = u.absentSlots?.includes(slot) ?? false;
-            const eligible = u.foodSlots.includes(slot) && !blocked && !absent;
+            const inSlot = (list?: string[]) => slot !== null && (list?.includes(slot) ?? false);
+            const alreadyClaimed = inSlot(u.claimedSlots);
+            const blocked = inSlot(u.blockedSlots);
+            const absent = inSlot(u.absentSlots);
+            const eligible = inSlot(u.foodSlots) && !blocked && !absent;
             return (
               <li
                 key={u.id}
@@ -782,7 +786,9 @@ export default function Scanner({
                           : "text-destructive"
                     }`}
                   >
-                    {alreadyClaimed
+                    {!slot
+                      ? "No meal live"
+                      : alreadyClaimed
                       ? "Already served"
                       : blocked
                         ? "Meal turned off"
@@ -990,6 +996,8 @@ export default function Scanner({
                   ? "Offline mode active"
                   : mode === "attendance"
                     ? "Scan badge to mark attendance"
+                    : !slot
+                    ? "No meal live · Wait for the admin"
                     : "Align badge QR code inside the frame"}
               </div>
             </Card>

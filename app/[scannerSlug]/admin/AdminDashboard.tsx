@@ -124,13 +124,16 @@ export default function AdminDashboard({ slug }: { slug: string }) {
     return data;
   }
 
-  async function handleSetActiveSlot(slot: string) {
-    if (!stats || stats.activeMealSlot === slot || settingSlot) return;
+  /** One meal at most is on. Switching the live one off leaves every meal off. */
+  async function handleToggleSlot(slot: string) {
+    if (!stats || settingSlot) return;
+    const on = stats.activeMealSlot !== slot;
     setSettingSlot(slot);
     try {
-      await postAction({ action: "set-active-slot", slot });
+      await postAction({ action: "set-active-slot", slot: on ? slot : null });
       await fetchStats();
-      toast.success(`${slotLabel(slot)} is now live`, "Volunteers' scanners switch to it automatically.");
+      if (on) toast.success(`${slotLabel(slot)} is on`, "Scanners switch to it within 10 seconds.");
+      else toast.success("All meals are off", "Scanners refuse every meal until you switch one on.");
     } catch (err: unknown) {
       toast.error("Couldn't change the live meal", errText(err));
     } finally {
@@ -572,8 +575,9 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                 Meal Slot Headcount &amp; Progress
               </h3>
               <span className="font-mono text-xs text-ink/60">
-                Choose which slot the volunteers scan with &quot;Set
-                active&quot;.
+                {stats.activeMealSlot
+                  ? "One meal can be on at a time. Switch it off when serving ends."
+                  : "All meals are off. Switch one on to start scanning."}
               </span>
             </div>
             <div className="bg-surface border-2 border-ink shadow-[4px_4px_0px_0px_var(--color-ink)] divide-y divide-ink/15">
@@ -586,19 +590,13 @@ export default function AdminDashboard({ slug }: { slug: string }) {
                 const isActiveSlot = stats.activeMealSlot === slot;
                 const left = Math.max(0, eligible - served);
 
-                const action = isActiveSlot ? (
-                  <span className="inline-flex items-center gap-1.5 text-sea-700 font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sea-500 animate-pulse" />
-                    Scanning now
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => handleSetActiveSlot(slot)}
-                    disabled={!!settingSlot}
-                    className="font-bold text-ink underline underline-offset-4 decoration-ink/40 hover:decoration-ink cursor-pointer disabled:opacity-50"
-                  >
-                    {settingSlot === slot ? "Setting..." : "Set active"}
-                  </button>
+                const action = (
+                  <Switch
+                    on={isActiveSlot}
+                    busy={!!settingSlot}
+                    onClick={() => handleToggleSlot(slot)}
+                    label={`Scanning for ${slotLabel(slot)}`}
+                  />
                 );
 
                 return (

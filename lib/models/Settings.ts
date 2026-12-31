@@ -17,8 +17,8 @@ const SettingsSchema = new Schema<SettingsDoc>(
     },
     activeMealSlot: {
       type: String,
-      enum: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"],
-      default: "D1_LUNCH"
+      enum: ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH", null],
+      default: null
     },
   },
   {

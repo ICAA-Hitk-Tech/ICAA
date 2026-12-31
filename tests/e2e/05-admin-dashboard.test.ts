@@ -15,6 +15,7 @@ import {
   resetParticipants,
   scan,
   setAccess,
+  rawScan,
   setActiveSlot,
   setGate,
   testDb,
@@ -93,6 +94,29 @@ describe("stats", () => {
 });
 
 describe("settings", () => {
+  it("all meals off: every scan is refused until one is switched on", async () => {
+    await setActiveSlot(admin, null);
+    expect((await get("/api/admin/stats", admin)).body.activeMealSlot).toBeNull();
+    expect((await get("/api/scan/stats", vol)).body).toEqual({ slot: null, activeSlot: null, eligible: 0, claimed: 0, remaining: 0 });
+    // Also from a phone that still shows the old meal
+    for (const slot of [null, "D1_LUNCH", "D2_DINNER"])
+      expect((await rawScan(vol, P.att._id, slot)).body.status, String(slot)).toBe("MEAL_OFF");
+    await setActiveSlot(admin, "D1_LUNCH");
+    expect((await rawScan(vol, P.att._id, "D1_LUNCH")).body.status).toBe("OK");
+  });
+
+  it("a phone that still has the previous meal records nothing", async () => {
+    await setActiveSlot(admin, "D2_LUNCH");
+    expect((await rawScan(vol, P.att._id, "D1_LUNCH")).body.status).toBe("MEAL_CHANGED");
+    expect((await rawScan(vol, P.att._id, "D2_LUNCH")).body.status).toBe("OK");
+    await setActiveSlot(admin, "D1_LUNCH");
+  });
+
+  it("refuses an unknown meal", async () => {
+    for (const slot of ["D9_LUNCH", "", undefined, 1])
+      expect((await post("/api/admin/stats", admin, { action: "set-active-slot", slot })).status).toBe(400);
+  });
+
   it("set the live meal; volunteers follow it", async () => {
     await setActiveSlot(admin, "D3_LUNCH");
     expect((await get("/api/admin/stats", admin)).body.activeMealSlot).toBe("D3_LUNCH");

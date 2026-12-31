@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
     ? querySlot
     : activeSlot;
 
+  if (!slot) return json({ slot, activeSlot, eligible: 0, claimed: 0, remaining: 0 });
+
   const d = await db();
   const users = d.collection<UserDoc>("users");
   const claims = d.collection<ClaimDoc>("meal_claims");

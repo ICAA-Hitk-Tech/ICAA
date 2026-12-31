@@ -63,11 +63,11 @@ export async function GET() {
 
   // 6. Settings (certificate release status & active meal slot)
   const settingsDoc = await db
-    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string; attendanceCategory?: string | null; adminLinkVisible?: boolean }>("settings")
+    .collection<{ _id: string; certificatesReleased?: boolean; activeMealSlot?: string | null; attendanceCategory?: string | null; adminLinkVisible?: boolean }>("settings")
     .findOne({ _id: "flags" });
   const certificatesReleased = Boolean(settingsDoc?.certificatesReleased);
   const adminLinkVisible = settingsDoc?.adminLinkVisible === true;
-  const activeMealSlot = settingsDoc?.activeMealSlot || "D1_LUNCH";
+  const activeMealSlot = settingsDoc?.activeMealSlot ?? null;
 
   // 7. Attendance gate summary per day
   const gateCategory = offBySlot[SLOT_IDS[0]].category;
@@ -206,19 +206,19 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.action === "set-active-slot") {
-    const { slot } = body;
-    const validSlots = ["D1_LUNCH", "D2_LUNCH", "D2_DINNER", "D3_LUNCH"];
-    if (!slot || typeof slot !== "string" || !validSlots.includes(slot)) {
+    const { slot } = body; // null = every meal off
+    if (slot !== null && !(typeof slot === "string" && SLOT_IDS.includes(slot))) {
       return NextResponse.json({ error: "Invalid slot" }, { status: 400 });
     }
     await db
-      .collection<{ _id: string; activeMealSlot?: string; updatedAt?: Date }>("settings")
+      .collection<{ _id: string; activeMealSlot?: string | null; updatedAt?: Date }>("settings")
       .updateOne(
         { _id: "flags" },
         { $set: { activeMealSlot: slot, updatedAt: new Date() } },
         { upsert: true },
       );
-    await logAdmin(db, req, "Set live meal", slot);
+    if (slot) await logAdmin(db, req, "Switched meal on", slot);
+    else await logAdmin(db, req, "Switched all meals off");
     return NextResponse.json({ ok: true, activeMealSlot: slot });
   }
 

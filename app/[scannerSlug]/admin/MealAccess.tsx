@@ -54,11 +54,11 @@ export default function MealAccess({
   attendance,
   onChanged,
 }: {
-  activeSlot: string;
+  activeSlot: string | null;
   attendance: AdminStatsData["attendance"];
   onChanged?: () => void;
 }) {
-  const [slot, setSlot] = useState(activeSlot);
+  const [slot, setSlot] = useState(activeSlot ?? SLOT_IDS[0]);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [state, setState] = useState<State>("all");

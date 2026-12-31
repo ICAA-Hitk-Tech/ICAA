@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, slotIsActive } from "../constants/2027/mealSlots";
+import { SLOT_IDS } from "../constants/2027/mealSlots";
 import { ID_RE } from "./ids";
 import type { ScanStatus, ScanResult } from "./types";
 
@@ -31,40 +31,44 @@ export interface ScanDeps {
     slot: string,
   ): Promise<"on" | "blocked" | "absent">;
   now(): Date;
-  ignoreWindow: boolean;
+  /** The meal the admin has switched on, or null while all are off. */
+  liveSlot: string | null;
 }
 
 export async function processScan(
   deps: ScanDeps,
   input: { id: unknown; slot: unknown; volunteer: string },
 ): Promise<ScanResult> {
-  const slotDef = MEAL_SLOTS.find((s) => s.id === input.slot);
-  if (!slotDef) return { status: "BAD_SLOT" };
+  // null = the phone knows that no meal is live
+  const { slot } = input;
+  if (slot !== null && !(typeof slot === "string" && SLOT_IDS.includes(slot)))
+    return { status: "BAD_SLOT" };
   if (typeof input.id !== "string" || !ID_RE.test(input.id))
     return { status: "INVALID" };
 
   const user = await deps.findUser(input.id);
   if (!user) return { status: "INVALID" };
 
-  if (!deps.ignoreWindow && !slotIsActive(slotDef, deps.now()))
-    return { status: "WRONG_TIME", name: user.name, slot: slotDef.label };
-  if (!user.foodSlots.includes(slotDef.id))
+  if (!deps.liveSlot) return { status: "MEAL_OFF", name: user.name };
+  // This phone hasn't noticed a change yet: never record the wrong meal
+  if (slot !== deps.liveSlot) return { status: "MEAL_CHANGED", name: user.name };
+  if (!user.foodSlots.includes(slot))
     return { status: "NOT_ELIGIBLE", name: user.name };
-  const access = await deps.access(user, slotDef.id);
+  const access = await deps.access(user, slot);
   if (access === "blocked") return { status: "BLOCKED", name: user.name };
   if (access === "absent") return { status: "NO_ATTENDANCE", name: user.name };
 
   try {
     await deps.insertClaim({
       userId: user._id,
-      slot: slotDef.id,
+      slot,
       claimedAt: deps.now(),
       claimedBy: input.volunteer,
     });
     return { status: "OK", name: user.name };
   } catch (e) {
     if ((e as { code?: number })?.code === 11000) {
-      const prev = await deps.findClaim(user._id, slotDef.id);
+      const prev = await deps.findClaim(user._id, slot);
       return {
         status: "ALREADY_CLAIMED",
         name: user.name,
