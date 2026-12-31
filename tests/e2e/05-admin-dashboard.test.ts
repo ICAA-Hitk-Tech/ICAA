@@ -47,7 +47,9 @@ describe("stats", () => {
     const d = await testDb();
     const s = (await get("/api/admin/stats", admin)).body;
     expect(s.totalUsers).toBe(await d.collection("users").countDocuments());
-    expect(Object.values(s.categoryCounts as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(s.totalUsers);
+    // Everyone who holds the role, also as a second one
+    for (const cat of ["AUT", "ORG", "KNS"])
+      expect(s.categoryCounts[cat], cat).toBe(await d.collection("users").countDocuments({ PIDs: { $regex: `_${cat}_` } }));
     for (const slot of ["D1_LUNCH", "D2_LUNCH"])
       expect(s.slotCounts[slot] ?? 0, slot).toBe(await d.collection("meal_claims").countDocuments({ slot }));
   });

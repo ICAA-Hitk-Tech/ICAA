@@ -3,7 +3,7 @@ import { getAdminSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { logAdmin } from "@/lib/adminLog";
 import { volunteerStatus } from "@/lib/volunteers";
-import { parsePid, userCategories } from "@/lib/ids";
+import { userCategories } from "@/lib/ids";
 import { CATEGORIES } from "@/constants/2027/categories";
 import type { RosterEntry, VolunteerDoc } from "@/lib/types";
 import {
@@ -33,13 +33,13 @@ export async function GET() {
     .toArray();
   const totalUsers = allUsers.length;
 
-  // 2. Headcount per category (derived from primary PID prefix/category)
+  // 2. Headcount per category. Someone with two roles counts in both, so these
+  // can add up to more than totalUsers.
   const categoryCounts: Record<string, number> = {};
   for (const u of allUsers) {
-    const primaryPid = u.PIDs?.[0];
-    const parsed = primaryPid ? parsePid(primaryPid) : null;
-    const cat = parsed?.cat && CATEGORIES[parsed.cat] ? parsed.cat : "OTHER";
-    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+    const cats = userCategories(u.PIDs);
+    for (const cat of cats.length ? cats : ["OTHER"])
+      categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
   }
 
   // 3. Claims per slot (Collection is 'meal_claims')
