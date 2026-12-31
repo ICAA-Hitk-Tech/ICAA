@@ -149,7 +149,7 @@ export async function forgedAdminCookie(): Promise<string> {
   return `icaa_admin=${jwt}`;
 }
 
-export const randomPassword = () => `e2e-${randomBytes(9).toString("base64url")}`;
+export const randomPassword = () => `E2e-1${randomBytes(9).toString("base64url")}`;
 /** A fake client address so rate-limit tests never lock out the real one. */
 export const fakeIp = () => `e2e-${randomBytes(4).toString("hex")}`;
 
