@@ -51,7 +51,7 @@ Most changes need no new code. Text and data are in `constants/<year>/`:
 | Venue, hotels, travel and sights | `venue.ts`, `hotels.ts`, `relocation.ts`, `attractions.ts` |
 | Navbar and footer links | `navItems.ts` |
 | Image addresses, including the link preview (`og_image`) | `cloudinary_images.ts` |
-| Meal times, participant categories, QR colours | `mealSlots.ts`, `categories.ts`, `qrStyle.ts`. Read the [QR guide](./QR_SYSTEM_GUIDE.md) first |
+| Meals and their dates, participant categories, QR colours | `mealSlots.ts`, `categories.ts`, `qrStyle.ts`. Read the [QR guide](./QR_SYSTEM_GUIDE.md) first |
 
 Some text is written in the pages themselves, such as the dates in
 `components/2027/home/HeroSection.tsx`. If it is not in the constants, search

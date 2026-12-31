@@ -15,6 +15,7 @@ import {
   resetParticipants,
   scan,
   setAccess,
+  rawScan,
   setActiveSlot,
   setGate,
   testDb,
@@ -93,6 +94,29 @@ describe("stats", () => {
 });
 
 describe("settings", () => {
+  it("all meals off: every scan is refused until one is switched on", async () => {
+    await setActiveSlot(admin, null);
+    expect((await get("/api/admin/stats", admin)).body.activeMealSlot).toBeNull();
+    expect((await get("/api/scan/stats", vol)).body).toEqual({ slot: null, activeSlot: null, eligible: 0, claimed: 0, remaining: 0 });
+    // Also from a phone that still shows the old meal
+    for (const slot of [null, "D1_LUNCH", "D2_DINNER"])
+      expect((await rawScan(vol, P.att._id, slot)).body.status, String(slot)).toBe("MEAL_OFF");
+    await setActiveSlot(admin, "D1_LUNCH");
+    expect((await rawScan(vol, P.att._id, "D1_LUNCH")).body.status).toBe("OK");
+  });
+
+  it("a phone that still has the previous meal records nothing", async () => {
+    await setActiveSlot(admin, "D2_LUNCH");
+    expect((await rawScan(vol, P.att._id, "D1_LUNCH")).body.status).toBe("MEAL_CHANGED");
+    expect((await rawScan(vol, P.att._id, "D2_LUNCH")).body.status).toBe("OK");
+    await setActiveSlot(admin, "D1_LUNCH");
+  });
+
+  it("refuses an unknown meal", async () => {
+    for (const slot of ["D9_LUNCH", "", undefined, 1])
+      expect((await post("/api/admin/stats", admin, { action: "set-active-slot", slot })).status).toBe(400);
+  });
+
   it("set the live meal; volunteers follow it", async () => {
     await setActiveSlot(admin, "D3_LUNCH");
     expect((await get("/api/admin/stats", admin)).body.activeMealSlot).toBe("D3_LUNCH");
@@ -328,4 +352,49 @@ describe("public certificate download", () => {
       expect((await call("GET", url, { headers: { "x-forwarded-for": "e2e-cert" } })).status, url).toBe(404);
     }
   });
+});
+
+describe("proceedings (authors only)", () => {
+  const page = (id: string) => get(`/certificates/${id}`);
+  const download = (id: string) =>
+    call("GET", `/api/certificates/${id}/proceedings/download`, { headers: { "x-forwarded-for": "e2e-cert" } });
+  const setFlags = async (update: Record<string, unknown>) =>
+    (await testDb()).collection<{ _id: string }>("settings").updateOne({ _id: "flags" }, update, { upsert: true });
+  const offered = async (id: string) => /proceedings\/download/.test((await page(id)).text);
+
+  // Not a real Drive file: past the author check, the download can only answer 502
+  const ready = { $set: { certificatesReleased: true, proceedings: { fileId: "e2e-no-such-file", syncedAt: new Date() } } };
+
+  it("an author sees it and may download it", async () => {
+    await setFlags(ready);
+    expect(await offered(P.autSpk._id)).toBe(true);
+    expect((await download(P.autSpk._id)).status).toBe(502);
+  });
+
+  it("nobody else sees it, and its link looks like any wrong link", async () => {
+    await setFlags(ready);
+    const madeUp = await download("f".repeat(32));
+    expect(madeUp.status).toBe(404);
+    for (const p of [P.att, P.vlt, P.odd, P.spk]) {
+      const r = await page(p._id);
+      expect(r.status, p.name).toBe(200);
+      expect(r.text, p.name).not.toMatch(/proceedings\/download|Download Proceedings/);
+      const d = await download(p._id);
+      expect([d.status, d.text], p.name).toEqual([404, madeUp.text]);
+    }
+  });
+
+  it("authors get no sign of it before release, or before it is uploaded", async () => {
+    for (const update of [
+      { $set: { certificatesReleased: false } },
+      { $set: { certificatesReleased: true }, $unset: { proceedings: "" } },
+    ]) {
+      await setFlags(ready);
+      await setFlags(update);
+      expect(await offered(P.autSpk._id)).toBe(false);
+      expect((await download(P.autSpk._id)).status).toBe(404);
+    }
+  });
+
+  afterAll(() => setFlags({ $set: { certificatesReleased: false }, $unset: { proceedings: "" } }));
 });

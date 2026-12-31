@@ -37,6 +37,7 @@ describe("conference days", () => {
   it("uses today's day for attendance, else the live meal's day", () => {
     expect(attendanceDay("D3_LUNCH", new Date("2027-01-06T09:00:00+05:30"))).toBe("D1");
     expect(attendanceDay("D2_DINNER", new Date("2026-12-14T09:00:00+05:30"))).toBe("D2");
+    expect(attendanceDay(null, new Date("2026-12-14T09:00:00+05:30"))).toBe("D1");
   });
 });
 

@@ -36,7 +36,7 @@ const rnd=(()=>{let x=42;return()=>(x=(x*1103515245+12345)%2147483648)/214748364
   // a few refused scans
   const t2=ist(0,13,40);
   blocked.forEach((u,i)=>logs.push({_id:new ObjectId(),claimedAt:new Date(t2.getTime()+i*90_000),volunteer:VOLS[i],slot:"D2_LUNCH",status:"BLOCKED",userId:u._id}));
-  users.filter(u=>!u.foodSlots.includes("D2_DINNER")).slice(0,4).forEach((u,i)=>logs.push({_id:new ObjectId(),claimedAt:new Date(t2.getTime()+(i+5)*70_000),volunteer:VOLS[i],slot:"D2_DINNER",status:"WRONG_TIME",userId:u._id}));
+  users.filter(u=>!u.foodSlots.includes("D2_DINNER")).slice(0,4).forEach((u,i)=>logs.push({_id:new ObjectId(),claimedAt:new Date(t2.getTime()+(i+5)*70_000),volunteer:VOLS[i],slot:"D2_DINNER",status:"MEAL_OFF",userId:u._id}));
   await d.collection("meal_claims").insertMany(claims);
   await d.collection("scan_log").insertMany(logs);
   await d.collection("meal_blocks").insertMany(blocked.map(u=>({_id:`D2_LUNCH:${u._id}`,userId:u._id,slot:"D2_LUNCH",blockedAt:new Date()})));

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   CATEGORIES,
+  getsProceedings,
   PID_PREFIX,
   type CategoryCode,
 } from "../constants/2027/categories";
@@ -21,6 +22,13 @@ export function parsePid(
   if (!m || !(m[1] in CATEGORIES)) return null;
   return { cat: m[1] as CategoryCode, num: m[2] };
 }
+
+/** Does this person hold a category that may download the proceedings? */
+export const mayHaveProceedings = (pids: string[] | undefined): boolean =>
+  (pids ?? []).some((pid) => {
+    const p = parsePid(pid);
+    return p !== null && getsProceedings(p.cat);
+  });
 
 export function newId(): string {
   return randomBytes(16).toString("hex");

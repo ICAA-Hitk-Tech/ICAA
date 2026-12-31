@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FaArrowRight, FaEye, FaEyeSlash, FaLock } from "react-icons/fa6";
+import { MIN_PASSWORD, PASSWORD_HINT, passwordProblem } from "@/lib/password";
 
 const post = async (body: Record<string, string>) => {
   const res = await fetch("/api/invite", {
@@ -47,6 +48,11 @@ export default function InviteForm({ slug }: { slug: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     if (password !== repeat) {
       setError("The two passwords don't match.");
       return;
@@ -81,7 +87,7 @@ export default function InviteForm({ slug }: { slug: string }) {
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete="new-password"
-          minLength={8}
+          minLength={MIN_PASSWORD}
           required
         />
         <FaLock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-dim w-3.5 h-3.5 pointer-events-none" />
@@ -121,7 +127,10 @@ export default function InviteForm({ slug }: { slug: string }) {
         {name && !dead && (
           <form onSubmit={submit} className="flex flex-col gap-5">
             <input type="text" name="username" autoComplete="username" value={name} readOnly hidden />
-            {field("new-password", "New password (min 8 characters)", password, setPassword)}
+            <div className="flex flex-col gap-2">
+              {field("new-password", "New password", password, setPassword)}
+              <p className="font-sans text-xs text-ink-dim leading-relaxed">{PASSWORD_HINT}</p>
+            </div>
             {field("repeat-password", "Repeat password", repeat, setRepeat)}
 
             {error && (

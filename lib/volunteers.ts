@@ -6,8 +6,6 @@ import { hashPassword } from "./pin";
 import type { VolunteerDoc, VolunteerStatus } from "./types";
 
 export const INVITE_HOURS = 24;
-export const MIN_PASSWORD = 8;
-const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything after this
 
 const col = (d: Db): Collection<VolunteerDoc> =>
   d.collection<VolunteerDoc>("volunteers");
@@ -112,17 +110,6 @@ const openInvite = (token: string) => ({
 /** The volunteer an unused, unexpired link belongs to. */
 export const findInvite = (d: Db, token: string) =>
   col(d).findOne(openInvite(token));
-
-/** Why a password is not acceptable, or null if it is fine. */
-export function passwordProblem(password: string, name: string): string | null {
-  if (password.length < MIN_PASSWORD)
-    return `Use at least ${MIN_PASSWORD} characters.`;
-  if (Buffer.byteLength(password) > MAX_PASSWORD_BYTES)
-    return "That password is too long.";
-  if (password.toLowerCase().includes(name))
-    return "Don't use your username in the password.";
-  return null;
-}
 
 /** Sets the password and uses up the link. Null if it was used, replaced or expired. */
 export function acceptInvite(d: Db, token: string, password: string) {

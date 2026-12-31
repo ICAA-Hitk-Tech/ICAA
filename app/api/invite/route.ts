@@ -3,7 +3,8 @@ import { createSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { json, requireJson } from "@/lib/http";
 import { clientIp, hit } from "@/lib/ratelimit";
-import { acceptInvite, findInvite, passwordProblem } from "@/lib/volunteers";
+import { passwordProblem } from "@/lib/password";
+import { acceptInvite, findInvite } from "@/lib/volunteers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   if (!vol) return json({ error: EXPIRED }, 404);
   if (password === undefined) return json({ name: vol.name });
 
-  const problem = passwordProblem(password, vol.name);
+  const problem = passwordProblem(password);
   if (problem) return json({ error: problem }, 400);
 
   const done = await acceptInvite(d, token, password);

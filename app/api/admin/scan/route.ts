@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db, type UserDoc, type ClaimDoc, type ScanLogDoc } from "@/lib/db";
+import { getActiveMealSlot } from "@/lib/flags";
 import { accessFor } from "@/lib/mealAccess";
 import { getSession } from "@/lib/auth";
 import { processScan, type ScanDeps } from "@/lib/scan";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
   id: z.string(),
-  slot: z.string(),
+  slot: z.string().nullable(),
 });
 
 export async function POST(req: Request) {
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   const claims = d.collection<ClaimDoc>("meal_claims");
   const scanLog = d.collection<ScanLogDoc>("scan_log");
 
-  const ignoreWindow = process.env.SCAN_IGNORE_WINDOW === "1";
+  const liveSlot = await getActiveMealSlot();
 
   const deps: ScanDeps = {
     findUser: (uid) =>
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
       claims.findOne({ userId, slot: targetSlot }),
     access: (user, targetSlot) => accessFor(d, user, targetSlot),
     now: () => new Date(),
-    ignoreWindow,
+    liveSlot,
   };
 
   const result = await processScan(deps, {
@@ -64,7 +65,7 @@ export async function POST(req: Request) {
   const logEntry: Parameters<typeof scanLog.insertOne>[0] = {
     claimedAt: new Date(),
     volunteer: session.name,
-    slot,
+    slot: slot ?? "—",
     status: result.status,
     kind: "meal",
     userId: user ? String(user._id) : "",

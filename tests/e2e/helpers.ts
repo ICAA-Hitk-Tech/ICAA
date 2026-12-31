@@ -15,6 +15,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { SignJWT } from "jose";
 import { MongoClient, type Db } from "mongodb";
+import { SLOT_IDS } from "@/constants/2027/mealSlots";
 
 /* ── Environment ───────────────────────────────────────────────── */
 
@@ -149,7 +150,7 @@ export async function forgedAdminCookie(): Promise<string> {
   return `icaa_admin=${jwt}`;
 }
 
-export const randomPassword = () => `e2e-${randomBytes(9).toString("base64url")}`;
+export const randomPassword = () => `E2e-1${randomBytes(9).toString("base64url")}`;
 /** A fake client address so rate-limit tests never lock out the real one. */
 export const fakeIp = () => `e2e-${randomBytes(4).toString("hex")}`;
 
@@ -195,7 +196,7 @@ export const post = <T = any>(url: string, cookie: string | undefined, json: unk
 
 /* ── App shortcuts ─────────────────────────────────────────────── */
 
-export async function setActiveSlot(admin: string, slot: string) {
+export async function setActiveSlot(admin: string, slot: string | null) {
   const r = await post("/api/admin/stats", admin, { action: "set-active-slot", slot });
   if (r.status !== 200) throw new Error(`set-active-slot failed: ${r.status} ${r.text}`);
 }
@@ -205,8 +206,21 @@ export async function setGate(admin: string, category: string | null) {
   if (r.status !== 200) throw new Error(`set gate failed: ${r.status} ${r.text}`);
 }
 
-export const scan = (vol: string, id: string, slot: string) =>
+/** The raw request a phone sends; the server checks `slot` against the live meal. */
+export const rawScan = (vol: string, id: string, slot: string | null) =>
   post("/api/admin/scan", vol, { id, slot });
+
+/** Scans for a meal, switching it on for the moment of the scan if it isn't. */
+export async function scan(vol: string, id: string, slot: string) {
+  const flags = (await testDb()).collection<{ _id: string; activeMealSlot?: string | null }>("settings");
+  const before = (await flags.findOne({ _id: "flags" }))?.activeMealSlot ?? null;
+  if (before === slot || !SLOT_IDS.includes(slot)) return rawScan(vol, id, slot);
+  const set = (activeMealSlot: string | null) => flags.updateOne({ _id: "flags" }, { $set: { activeMealSlot } });
+  await set(slot);
+  const r = await rawScan(vol, id, slot);
+  await set(before);
+  return r;
+}
 
 export const mark = (vol: string, id: string, day?: string) =>
   post("/api/attendance", vol, day ? { id, day } : { id });

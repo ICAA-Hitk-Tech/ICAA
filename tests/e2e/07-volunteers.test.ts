@@ -57,9 +57,10 @@ describe("invite links", () => {
   it("refuse weak passwords without using up the link", async () => {
     const name = volName("weak");
     const { invite } = (await manage("invite", name)).body;
-    for (const bad of ["", "short", `${name}123`, "x".repeat(80)])
+    for (const bad of ["", "Ab1!", "abcdefg1!", "ABCDEFG1!", "Abcdefgh!", "Abcdefg12", "Aa1!".repeat(20)])
       expect((await accept(invite, bad)).status, bad).toBe(400);
-    expect((await accept(invite)).status).toBe(200);
+    // Using the username is allowed
+    expect((await accept(invite, `${name}A1!`)).status).toBe(200);
   });
 
   it("stop working after 24 hours, and only a hash is stored", async () => {

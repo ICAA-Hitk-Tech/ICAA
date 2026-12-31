@@ -19,7 +19,8 @@ export const slotShort = (id: string) =>
 export const REASON_LABELS: Record<string, string> = {
   ALREADY_CLAIMED: "DUPLICATE",
   NOT_ELIGIBLE: "NOT ELIGIBLE",
-  WRONG_TIME: "WRONG TIME",
+  MEAL_OFF: "MEALS OFF",
+  MEAL_CHANGED: "MEAL CHANGED",
   BAD_SLOT: "BAD SLOT",
   BLOCKED: "TURNED OFF",
   NO_ATTENDANCE: "NO ATTENDANCE",
