@@ -56,7 +56,7 @@ What happens when the QR is scanned:
 | **PID** | `ICAA27_<CAT>_<3 digits>`, e.g. `ICAA27_AUT_001` or `ICAA27_MISC_001`. Printed under the QR. Never in the URL. |
 | **Category** | The `<CAT>` part (2–4 capital letters). Defined in `constants/2027/categories.ts` with a role name and a certificate title. **MISC** (buffer passes) has `certificate: null`: food only, no certificate. **KNS** (keynote speakers) has `certificate: null, thanks: true`: no certificate, their QR opens a thank-you page. |
 | **Secret code** | The participant's `_id` (32 hex). Inside every QR of that person. Created once, never changes (unless you reissue, see §13). |
-| **Slot / meal** | One meal: `D1_LUNCH`, `D2_LUNCH`, `D2_DINNER`, `D3_LUNCH` (`constants/2027/mealSlots.ts`). Each has a serving window in IST. |
+| **Slot / meal** | One meal: `D1_LUNCH`, `D2_LUNCH`, `D2_DINNER`, `D3_LUNCH` (`constants/2027/mealSlots.ts`). There are no fixed hours: the admin switches each one on and off. |
 | **Day** | `D1`, `D2`, `D3`. A day opens all of its slots (Day 2 = lunch **and** dinner). |
 | **Live meal** | The one slot volunteers scan for right now. Set by the admin. |
 | **Attendance gate** | Optional rule: one chosen category must be marked present each day before they can eat that day. See §10. |
@@ -68,7 +68,7 @@ What happens when the QR is scanned:
 ```
 data/master.csv                   participant list (input)
 constants/2027/categories.ts      categories, PID prefix, role names
-constants/2027/mealSlots.ts       meals, their days and serving windows
+constants/2027/mealSlots.ts       meals and their dates
 constants/2027/qrStyle.ts         QR look: colours per category, logo, font
 public/ICAA Logo.png              logo in the middle of every QR
 
@@ -125,7 +125,6 @@ All scripts read `.env` in the project root (`tsx --env-file=.env`).
 | `ADMIN_MASTER_KEY` | The one password for the admin dashboard | long random string |
 | `DRIVE_FOLDER_ID` | Google Drive folder with `<PID>.pdf` certificates | `1AbC…` |
 | `GOOGLE_SA_KEY` | Google service account JSON, on one line | `{"type":"service_account",…}` |
-| `SCAN_IGNORE_WINDOW` | `1` = accept meal scans outside serving times (testing only). `0` at the event. | `0` |
 
 Changing `SCANNER_SLUG` changes the staff URLs immediately; restart `next dev`
 if it does not pick it up. Never commit `.env`.
@@ -235,8 +234,8 @@ a volunteer's password.
    becomes their username.
 2. Copy or share the link and send it yourself, for example on WhatsApp. The site
    sends no email and stores no email address or phone number.
-3. They open it and choose a password (8 or more characters, without their
-   username in it). The scanner opens, and their status becomes **Active**.
+3. They open it and choose a password (8 or more characters, with an
+   uppercase letter, a lowercase letter, a number and a special character). The scanner opens, and their status becomes **Active**.
 
 The link works **once**, expires after **24 hours**, and is shown to the admin
 only once; the database keeps only a hash of it. Whoever opens it first gets the
@@ -259,20 +258,27 @@ request, because the account is checked every time:
 
 ## 9. Meals: how a scan is decided
 
-The admin sets the **live meal**. Volunteers scan; the server checks, in this
+The admin switches **one meal on** when serving starts and **off** when it ends
+(dashboard → Overview). At most one is on; switching another on turns the first
+off. With **all of them off**, every scan is refused. Nothing switches by the
+clock, so **remember to do both**. Phones follow within 10 seconds.
+
+Volunteers scan; the server checks, in this
 order (`lib/scan.ts`):
 
 | Check | Result shown | Colour |
 |---|---|---|
 | Not a valid code / unknown person | `INVALID` "Invalid code" | red |
-| Outside the meal's serving window (unless `SCAN_IGNORE_WINDOW=1`) | `WRONG_TIME` | red |
+| All meals are switched off | `MEAL_OFF` "No meal is live; Do not serve" | red |
+| The phone still had the previous meal | `MEAL_CHANGED` "Live meal changed; Scan again" | amber |
 | Not registered for this meal | `NOT_ELIGIBLE` | red |
 | Switched off by the admin for this meal | `BLOCKED` "Meal turned off by admin" | red |
 | In the attendance-gate category and not marked present today | `NO_ATTENDANCE` "Attendance not marked" | red |
 | Already had this meal | `ALREADY_CLAIMED` with time and volunteer | amber |
 | Otherwise | `OK` "Approved · Serve meal", recorded | green |
 
-- Recording is atomic: `meal_claims` has a unique index on (person, meal), so
+- Recording is atomic: `meal_claims` has a unique index on (person, meal), created
+  by `npm run seed`, so
   two volunteers scanning the same person at the same moment still record one
   meal. Because both cards of a person carry one code, the second card is
   "Already served".
@@ -357,7 +363,7 @@ the system "reduce motion" setting).
 
 | Section | What you can do |
 |---|---|
-| **Overview** | Registered, volunteers, meals served, per-category counts. **Certificates** release/lock. Per-meal headcount bars and **Set active** (the live meal). |
+| **Overview** | Registered, volunteers, meals served, per-category counts. **Certificates** release/lock. Per-meal headcount bars and an **on/off switch** for each meal (§9). |
 | **Member Login on the website** (in Overview) | Switch that shows or hides a small **Member Login** link in the footer's bottom bar, for staff who can't use the secret address. On: it opens `/<SCANNER_SLUG>` (sign-in still needed; the Admin tab takes the master key). Off: the link is gone. The secret address works either way. Off by default; changes show within about 30 s. |
 | **Meal Roster** | Who is served / remaining for a meal, filtered by category, status, name or PID, with an **Export CSV** button. **Undo** on served rows (admin only, asks for confirmation, logged as `UNDONE` by `admin`). |
 | **Meal Access** | §10. |
@@ -468,6 +474,15 @@ gets a **404** when their QR is opened, and their download links are 404 too.
 If someone holds MISC plus another category, only the other certificate is
 shown. `sync-certs` skips MISC PDFs and never reports MISC PIDs as missing.
 
+**Proceedings, for authors only:** put the PDF in the Drive folder, next to the
+category folders, named exactly `PROCEEDINGS.pdf`, and run `npm run sync-certs`.
+Anyone holding an **AUT** PID then gets its download above the certificates on their
+certificate page, once certificates are released. Everyone else sees nothing,
+and the link gives them the same 404 as any wrong link. The wording is in
+`constants/2027/proceedingsBook.ts`; the categories that get it have
+`proceedings: true` in `categories.ts`. To withdraw it, delete the file in Drive
+and run `sync-certs` again.
+
 The page a QR opens is per **person**: it lists every PID's certificate.
 Either of Pallavi's cards shows both her Organizer and Reviewer certificates.
 Before release, the page says "Not yet available".
@@ -496,7 +511,7 @@ npm run preflight                          # health check before the event
 | `volunteers` | volunteer login | hashed password (bcrypt), `active`, `sessionVersion`, `inviteHash`, `inviteExpires` |
 | `meal_claims` | meal served | unique on (userId, slot) |
 | `scan_log` | scan / attendance mark / undo | the audit trail |
-| `settings` | one doc `_id: "flags"` | `activeMealSlot`, `certificatesReleased`, `attendanceCategory`, `adminLinkVisible` |
+| `settings` | one doc `_id: "flags"` | `activeMealSlot` (`null` = all meals off), `certificatesReleased`, `attendanceCategory`, `adminLinkVisible`, `proceedings` |
 | `meal_blocks` | manual OFF | `_id` = `<slot>:<userId>` |
 | `meal_allows` | manual ON | `_id` = `<slot>:<userId>` |
 | `attendance` | person present on a day | `_id` = `<day>:<userId>` |
@@ -540,13 +555,13 @@ people get QRs too.
 ## 18. Event-day checklist
 
 1. `.env` on the server: production `MONGODB_URI`, `SITE_URL=https://icaa.co.in`,
-   `SCAN_IGNORE_WINDOW=0`, strong `AUTH_SECRET` and `ADMIN_MASTER_KEY`.
+   strong `AUTH_SECRET` and `ADMIN_MASTER_KEY`.
 2. `npm run validate-master`, `npm run seed`, `npm run generate-qrs`,
    `npm run verify-qrs`. Send `out/qrs/` and `out/cards_for_designer.csv` to
    the printers. Back up `out/token_map.csv` privately.
 3. Invite the volunteers and check that each shows **Active**; test one scan per category on a real phone.
 4. `npm run preflight`.
-5. Each meal: admin sets the live meal. If the attendance gate is on, the
+5. Each meal: the admin switches it **on** when serving starts and **off** when it ends. If the attendance gate is on, the
    attendance desk marks the gated category before the meal opens.
 6. If some staff cannot use the secret address, switch on **Member Login on the
    website** (§11) for the event days.
@@ -592,7 +607,7 @@ This example moves from 2027 to 2028. Use Git Bash on Windows.
 1. **Keep the old data.** Back up the 2027 database, `data/master.csv` and `out/`.
 2. **Set up `constants/2028/`:**
    - `categories.ts`: `PID_PREFIX = "ICAA28"`, and any category changes.
-   - `mealSlots.ts`: the new meals, dates and times. Slot ids must look like
+   - `mealSlots.ts`: the new meals and dates. Slot ids must look like
      `D1_LUNCH`, because the part before `_` is the day.
    - `qrStyle.ts`: the new brand colours, and `logoPath` if the logo changed.
 3. **Point the shared code at 2028:**
@@ -672,7 +687,7 @@ as `POST /api/admin/stats` with an `action`.
 | `POST /api/admin/undo` | Admin | Undo a meal |
 | `GET /api/admin/logs`, `/export-claims` | Admin | Audit trail; Excel and CSV exports |
 | `GET /api/member-link` | Anyone | The staff address while Member Login is on, otherwise `null` |
-| `GET /api/certificates/<code>/<n>/download` | Anyone with the code | One certificate, once released |
+| `GET /api/certificates/<code>/<n>/download` | Anyone with the code | One certificate, once released (`<n>` = `proceedings`: authors only) |
 
 "Volunteer" endpoints need the volunteer login. An admin who wants to scan signs
 in as a volunteer too.
@@ -705,7 +720,7 @@ Raise `CACHE_VERSION` when you change that file, so phones drop their old copies
 | Symptom | Likely cause |
 |---|---|
 | Staff page is 404 | Wrong slug, or `SCANNER_SLUG` changed: check `.env` and restart `next dev`. |
-| Everyone gets "Outside serving window" | Real time is outside the meal window; for testing set `SCAN_IGNORE_WINDOW=1`. |
+| Everyone gets "No meal is live" | All meals are off. Switch one on: dashboard → Overview. |
 | A gated person is refused with "Attendance not marked" | Not marked present **today**; mark them, or switch them on by hand for that meal. |
 | Attendance says "No meal on Day N" | They have no meal that day, so there is nothing to open. Correct. |
 | Scanning either of a person's cards gives "Already served" | Correct: one meal per person, whichever card. |

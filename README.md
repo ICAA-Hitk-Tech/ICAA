@@ -148,7 +148,6 @@ the same variables in the Vercel project settings.
 | `ADMIN_MASTER_KEY` | Event system | Password for the admin dashboard |
 | `SCANNER_SLUG` | Event system | Secret address of the staff app |
 | `DRIVE_FOLDER_ID`, `GOOGLE_SA_KEY` | Certificates | Google Drive folder and service account key |
-| `SCAN_IGNORE_WINDOW` | Testing | `1` accepts scans outside meal times. Use `0` for the real event |
 
 Examples and details are in
 [QR_SYSTEM_GUIDE.md, section 4](./QR_SYSTEM_GUIDE.md#4-configuration-env).
