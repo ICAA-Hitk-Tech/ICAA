@@ -13,6 +13,12 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  {
+    // Staff pages load the next page in full on purpose when a session starts or
+    // ends: it stops the camera and clears everything from the old session.
+    files: ["app/\\[scannerSlug\\]/**/*.tsx"],
+    rules: { "@next/next/no-location-assign-relative-destination": "off" },
+  },
 ]);
 
 export default eslintConfig;
