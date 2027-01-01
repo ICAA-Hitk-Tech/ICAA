@@ -404,7 +404,7 @@ export const PROGRAM: ProgramDay[] = [
         kind: "technical",
         number: 7,
         chair:
-          "Prof. (Dr.) Sujay Saha, Heritage Institute of Technology, Kolkata",
+          "Dr. Sujay Saha, Heritage Institute of Technology, Kolkata",
         mode: "Online",
         papers: [
           p(
