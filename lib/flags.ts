@@ -16,6 +16,14 @@ export async function adminLinkVisible(): Promise<boolean> {
   return s?.adminLinkVisible === true;
 }
 
+/** Drive file id of the proceedings, once they are uploaded and certificates are released. */
+export async function proceedingsFileId(): Promise<string | null> {
+  const s = await (await db())
+    .collection<SettingsDoc>("settings")
+    .findOne({ _id: "flags" });
+  return (s?.certificatesReleased && s.proceedings?.fileId) || null;
+}
+
 /** The meal being served now, or null while the admin has every meal switched off. */
 export async function getActiveMealSlot(): Promise<string | null> {
   const s = await (await db())

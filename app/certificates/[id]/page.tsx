@@ -8,13 +8,14 @@ import {
   FaFileLines,
 } from "react-icons/fa6";
 import { db, type UserDoc } from "@/lib/db";
-import { ID_RE, parsePid } from "@/lib/ids";
-import { certificatesReleased } from "@/lib/flags";
+import { ID_RE, mayHaveProceedings, parsePid } from "@/lib/ids";
+import { certificatesReleased, proceedingsFileId } from "@/lib/flags";
 import {
   CATEGORIES,
   getsThankYou,
   hasCertificate,
 } from "@/constants/2027/categories";
+import Proceedings from "./Proceedings";
 import ThankYou from "./ThankYou";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +72,10 @@ export default async function CertificatesPage({
       </div>
     );
   }
+
+  // Authors only: nobody else gets any sign of it
+  const proceedings =
+    mayHaveProceedings(user.PIDs) && (await proceedingsFileId()) !== null;
 
   const roles = [...new Set(certs.map((c) => c.role))].join(" · ");
   const readyCount = certs.filter((c) => c.ready).length;
@@ -135,6 +140,8 @@ export default async function CertificatesPage({
           </div>
         </div>
       )}
+
+      {proceedings && <Proceedings id={id} />}
 
       {/* ── Certificates Spread Grid ── */}
       <div className="flex flex-col gap-2.5">

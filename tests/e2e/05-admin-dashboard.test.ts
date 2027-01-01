@@ -353,3 +353,48 @@ describe("public certificate download", () => {
     }
   });
 });
+
+describe("proceedings (authors only)", () => {
+  const page = (id: string) => get(`/certificates/${id}`);
+  const download = (id: string) =>
+    call("GET", `/api/certificates/${id}/proceedings/download`, { headers: { "x-forwarded-for": "e2e-cert" } });
+  const setFlags = async (update: Record<string, unknown>) =>
+    (await testDb()).collection<{ _id: string }>("settings").updateOne({ _id: "flags" }, update, { upsert: true });
+  const offered = async (id: string) => /proceedings\/download/.test((await page(id)).text);
+
+  // Not a real Drive file: past the author check, the download can only answer 502
+  const ready = { $set: { certificatesReleased: true, proceedings: { fileId: "e2e-no-such-file", syncedAt: new Date() } } };
+
+  it("an author sees it and may download it", async () => {
+    await setFlags(ready);
+    expect(await offered(P.autSpk._id)).toBe(true);
+    expect((await download(P.autSpk._id)).status).toBe(502);
+  });
+
+  it("nobody else sees it, and its link looks like any wrong link", async () => {
+    await setFlags(ready);
+    const madeUp = await download("f".repeat(32));
+    expect(madeUp.status).toBe(404);
+    for (const p of [P.att, P.vlt, P.odd, P.spk]) {
+      const r = await page(p._id);
+      expect(r.status, p.name).toBe(200);
+      expect(r.text, p.name).not.toMatch(/proceedings\/download|Download Proceedings/);
+      const d = await download(p._id);
+      expect([d.status, d.text], p.name).toEqual([404, madeUp.text]);
+    }
+  });
+
+  it("authors get no sign of it before release, or before it is uploaded", async () => {
+    for (const update of [
+      { $set: { certificatesReleased: false } },
+      { $set: { certificatesReleased: true }, $unset: { proceedings: "" } },
+    ]) {
+      await setFlags(ready);
+      await setFlags(update);
+      expect(await offered(P.autSpk._id)).toBe(false);
+      expect((await download(P.autSpk._id)).status).toBe(404);
+    }
+  });
+
+  afterAll(() => setFlags({ $set: { certificatesReleased: false }, $unset: { proceedings: "" } }));
+});

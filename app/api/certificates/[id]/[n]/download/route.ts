@@ -1,9 +1,10 @@
 import { type NextRequest } from "next/server";
 import { db, type UserDoc } from "@/lib/db";
-import { ID_RE, parsePid } from "@/lib/ids";
-import { certificatesReleased } from "@/lib/flags";
+import { ID_RE, mayHaveProceedings, parsePid } from "@/lib/ids";
+import { certificatesReleased, proceedingsFileId } from "@/lib/flags";
 import { openDriveCertificate } from "@/lib/drive";
 import { CATEGORIES, hasCertificate } from "@/constants/2027/categories";
+import { PROCEEDINGS_BOOK } from "@/constants/2027/proceedingsBook";
 import { hit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -18,6 +19,7 @@ const notFound = () =>
     },
   });
 
+/** n = the certificate's place in the person's PIDs, or "proceedings" (authors only). */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; n: string }> },
@@ -25,8 +27,9 @@ export async function GET(
   const { id, n: nStr } = await params;
   if (!ID_RE.test(id)) return notFound();
 
+  const book = nStr === "proceedings";
   const n = parseInt(nStr, 10);
-  if (isNaN(n) || n < 0 || String(n) !== nStr) return notFound();
+  if (!book && (isNaN(n) || n < 0 || String(n) !== nStr)) return notFound();
 
   const d = await db();
 
@@ -48,7 +51,13 @@ export async function GET(
   }
 
   const user = await d.collection<UserDoc>("users").findOne({ _id: id });
-  if (!user || !user.PIDs || n >= user.PIDs.length) return notFound();
+  if (!user || !user.PIDs || (!book && n >= user.PIDs.length)) return notFound();
+
+  if (book) {
+    // The same 404 as for a made-up link, so it gives nothing away
+    const bookId = mayHaveProceedings(user.PIDs) ? await proceedingsFileId() : null;
+    return bookId ? sendPdf(bookId, PROCEEDINGS_BOOK.downloadName) : notFound();
+  }
 
   const pid = user.PIDs[n];
   const certEntry = user.certs?.[pid];
@@ -64,7 +73,10 @@ export async function GET(
 
   const certTitle = CATEGORIES[parsed.cat].certificate ?? "Certificate";
   const filename = `ICAA2027-${certTitle.replace(/\s+/g, "-")}.pdf`;
+  return sendPdf(fileId, filename);
+}
 
+async function sendPdf(fileId: string, filename: string) {
   try {
     const stream = await openDriveCertificate(fileId);
 
@@ -78,7 +90,7 @@ export async function GET(
       },
     });
   } catch (err) {
-    console.error("Error opening certificate from Google Drive:", err);
-    return new Response("Certificate temporarily unavailable", { status: 502 });
+    console.error("Error opening PDF from Google Drive:", err);
+    return new Response("File temporarily unavailable", { status: 502 });
   }
 }

@@ -3,7 +3,8 @@ export const PID_PREFIX = "ICAA27";
 
 // The 3-letter code inside a PID decides the role label on the card and the certificate title
 export const CATEGORIES = {
-  AUT: { role: "Author", certificate: "Certificate of Excellence" },
+  // proceedings: true = their certificate page also offers the proceedings PDF
+  AUT: { role: "Author", certificate: "Certificate of Excellence", proceedings: true },
   CMC: { role: "Committee Chair", certificate: "Certificate of Distinction" },
   CPC: { role: "Cultural Participant", certificate: "Certificate of Acknowledgment" },
   GPC: { role: "General Participant", certificate: "Certificate of Appreciation" },
@@ -23,6 +24,10 @@ export type CategoryCode = keyof typeof CATEGORIES;
 /** Whether this category's QR opens the thank-you page (KNS). */
 export const getsThankYou = (cat: CategoryCode): boolean =>
   "thanks" in CATEGORIES[cat] && CATEGORIES[cat].thanks === true;
+
+/** Whether this category may download the proceedings (AUT). */
+export const getsProceedings = (cat: CategoryCode): boolean =>
+  "proceedings" in CATEGORIES[cat] && CATEGORIES[cat].proceedings === true;
 
 /** Whether this category gets a certificate (MISC, KNS do not). */
 export const hasCertificate = (cat: CategoryCode): boolean =>
