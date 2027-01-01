@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { google } from "googleapis";
 import { GoogleAuth } from "google-auth-library";
+import { PROCEEDINGS_BOOK } from "@/constants/2027/proceedingsBook";
 
 function getDriveClient() {
   const saKey = process.env.GOOGLE_SA_KEY;
@@ -90,9 +91,31 @@ export async function listDriveCertificates(): Promise<
   return items;
 }
 
-export async function openDriveCertificate(
-  fileId: string,
-): Promise<ReadableStream<Uint8Array>> {
+let book: { id: string | null; checkedAt: number } | undefined;
+
+/**
+ * Drive id of the proceedings PDF, found by its name in the certificates folder,
+ * or null if it is not there. Drive is asked at most once a minute.
+ */
+export async function proceedingsFileId(): Promise<string | null> {
+  if (book && Date.now() - book.checkedAt < 60_000) return book.id;
+  try {
+    const res = await getDriveClient().files.list({
+      q: `'${process.env.DRIVE_FOLDER_ID}' in parents and name = '${PROCEEDINGS_BOOK.driveName}' and trashed = false`,
+      orderBy: "modifiedTime desc", // two copies: the newest one
+      fields: "files(id)",
+      pageSize: 1,
+    });
+    book = { id: res.data.files?.[0]?.id ?? null, checkedAt: Date.now() };
+    return book.id;
+  } catch (err) {
+    // Drive cannot be reached: keep the last answer, never break the page
+    console.error("Error looking for the proceedings in Google Drive:", err);
+    return book?.id ?? null;
+  }
+}
+
+async function openDriveFile(fileId: string) {
   const drive = getDriveClient();
   const res = await drive.files.get(
     { fileId, alt: "media" },
@@ -102,4 +125,27 @@ export async function openDriveCertificate(
   return Readable.toWeb(
     res.data as Readable,
   ) as unknown as ReadableStream<Uint8Array>;
+}
+
+/** Passes a PDF on from Drive as a download; the Drive link is never shown. */
+export async function sendDrivePdf(
+  fileId: string,
+  filename: string,
+): Promise<Response> {
+  try {
+    const stream = await openDriveFile(fileId);
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  } catch (err) {
+    console.error("Error opening PDF from Google Drive:", err);
+    return new Response("File temporarily unavailable", { status: 502 });
+  }
 }

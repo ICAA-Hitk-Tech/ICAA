@@ -7,16 +7,17 @@ interface NavigationTabsProps {
 
 const TABS = [
   { idx: 0, label: "Cover", mobileColor: "bg-ink text-white border-ink", desktopColor: "bg-ink text-white" },
-  { idx: 1, label: "'26", mobileColor: "bg-grove-600 text-white border-grove-600", desktopColor: "bg-grove-600 text-white" },
-  { idx: 2, label: "'25", mobileColor: "bg-abyss-500 text-white border-abyss-500", desktopColor: "bg-abyss-500 text-white" },
-  { idx: 3, label: "'14", mobileColor: "bg-gamboge text-ink border-gamboge", desktopColor: "bg-gamboge text-ink" },
+  { idx: 1, label: "'27", mobileColor: "bg-sea-700 text-white border-sea-700", desktopColor: "bg-sea-700 text-white" },
+  { idx: 2, label: "'26", mobileColor: "bg-grove-600 text-white border-grove-600", desktopColor: "bg-grove-600 text-white" },
+  { idx: 3, label: "'25", mobileColor: "bg-abyss-500 text-white border-abyss-500", desktopColor: "bg-abyss-500 text-white" },
+  { idx: 4, label: "'14", mobileColor: "bg-gamboge text-ink border-gamboge", desktopColor: "bg-gamboge text-ink" },
 ];
 
 export default function NavigationTabs({ pageIndex, onPageChange }: NavigationTabsProps) {
   return (
     <>
       {/* Mobile Navigation Tags (Grid on top of the book) */}
-      <div className="grid md:hidden grid-cols-4 gap-2 w-full z-20">
+      <div className="grid md:hidden grid-cols-5 gap-2 w-full z-20">
         {TABS.map((tab) => (
           <button
             key={`mob-${tab.idx}`}

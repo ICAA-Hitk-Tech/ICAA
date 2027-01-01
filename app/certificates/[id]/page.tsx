@@ -9,7 +9,8 @@ import {
 } from "react-icons/fa6";
 import { db, type UserDoc } from "@/lib/db";
 import { ID_RE, mayHaveProceedings, parsePid } from "@/lib/ids";
-import { certificatesReleased, proceedingsFileId } from "@/lib/flags";
+import { certificatesReleased } from "@/lib/flags";
+import { proceedingsFileId } from "@/lib/drive";
 import {
   CATEGORIES,
   getsThankYou,
@@ -75,7 +76,9 @@ export default async function CertificatesPage({
 
   // Authors only: nobody else gets any sign of it
   const proceedings =
-    mayHaveProceedings(user.PIDs) && (await proceedingsFileId()) !== null;
+    released &&
+    mayHaveProceedings(user.PIDs) &&
+    (await proceedingsFileId()) !== null;
 
   const roles = [...new Set(certs.map((c) => c.role))].join(" · ");
   const readyCount = certs.filter((c) => c.ready).length;

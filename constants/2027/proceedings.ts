@@ -3,6 +3,19 @@ import { Proceeding } from "@/lib/types";
 
 export const PROCEEDINGS_DATA: Proceeding[] = [
   {
+    year: 2027,
+    title: "ICAA 2027 Proceedings",
+    volume: "Volume 17427",
+    editors:
+      "Prosenjit Gupta, Subhashis Majumder, Christos Zaroliagis (Eds.)",
+    image: images.Springer2027,
+    // Springer's page is not online yet. Once it is, add:
+    // link: "https://link.springer.com/book/10.1007/978-3-032-48732-2",
+    download: "/api/proceedings/download",
+    description:
+      "The Proceedings of ICAA 2027 have been published as Volume 17427 of the Springer Verlag LNCS series.",
+  },
+  {
     year: 2026,
     title: "ICAA 2026 Proceedings",
     volume: "Volume 16423",
