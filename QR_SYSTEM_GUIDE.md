@@ -474,14 +474,20 @@ gets a **404** when their QR is opened, and their download links are 404 too.
 If someone holds MISC plus another category, only the other certificate is
 shown. `sync-certs` skips MISC PDFs and never reports MISC PIDs as missing.
 
-**Proceedings, for authors only:** put the PDF in the Drive folder, next to the
-category folders, named exactly `PROCEEDINGS.pdf`, and run `npm run sync-certs`.
-Anyone holding an **AUT** PID then gets its download above the certificates on their
-certificate page, once certificates are released. Everyone else sees nothing,
-and the link gives them the same 404 as any wrong link. The wording is in
+**Proceedings:** put the PDF in the Drive folder, next to the
+category folders, named exactly `ICAA 2027 Proceedings.pdf`. There is
+no command to run: the site looks for it there by itself, within about a minute.
+Two places then offer it:
+
+- **The public page** `/2027/proceedings`, to everyone.
+  The volume's details are in `constants/2027/proceedings.ts`.
+- **An author's certificate page** (anyone holding an **AUT** PID), above the
+  certificates, once certificates are released. Other people's certificate pages
+  show nothing, and that link gives them the same 404 as any wrong link.
+
+The wording on the certificate page is in
 `constants/2027/proceedingsBook.ts`; the categories that get it have
-`proceedings: true` in `categories.ts`. To withdraw it, delete the file in Drive
-and run `sync-certs` again.
+`proceedings: true` in `categories.ts`. To withdraw it from both, delete the file in Drive.
 
 The page a QR opens is per **person**: it lists every PID's certificate.
 Either of Pallavi's cards shows both her Organizer and Reviewer certificates.
@@ -511,7 +517,7 @@ npm run preflight                          # health check before the event
 | `volunteers` | volunteer login | hashed password (bcrypt), `active`, `sessionVersion`, `inviteHash`, `inviteExpires` |
 | `meal_claims` | meal served | unique on (userId, slot) |
 | `scan_log` | scan / attendance mark / undo | the audit trail |
-| `settings` | one doc `_id: "flags"` | `activeMealSlot` (`null` = all meals off), `certificatesReleased`, `attendanceCategory`, `adminLinkVisible`, `proceedings` |
+| `settings` | one doc `_id: "flags"` | `activeMealSlot` (`null` = all meals off), `certificatesReleased`, `attendanceCategory`, `adminLinkVisible` |
 | `meal_blocks` | manual OFF | `_id` = `<slot>:<userId>` |
 | `meal_allows` | manual ON | `_id` = `<slot>:<userId>` |
 | `attendance` | person present on a day | `_id` = `<day>:<userId>` |
@@ -688,6 +694,7 @@ as `POST /api/admin/stats` with an `action`.
 | `GET /api/admin/logs`, `/export-claims` | Admin | Audit trail; Excel and CSV exports |
 | `GET /api/member-link` | Anyone | The staff address while Member Login is on, otherwise `null` |
 | `GET /api/certificates/<code>/<n>/download` | Anyone with the code | One certificate, once released (`<n>` = `proceedings`: authors only) |
+| `GET /api/proceedings/download` | Anyone | The proceedings PDF, once it is in Drive (100 an hour per network) |
 
 "Volunteer" endpoints need the volunteer login. An admin who wants to scan signs
 in as a volunteer too.
