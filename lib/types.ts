@@ -62,8 +62,6 @@ export interface SettingsDoc {
   activeMealSlot?: string | null;
   /** Category whose meals need attendance first (null/absent = gate off) */
   attendanceCategory?: string | null;
-  /** The proceedings PDF in Drive, found by sync-certs (absent = not offered) */
-  proceedings?: { fileId: string; syncedAt: Date };
   /** "Member Login" link in the public footer (absent = hidden) */
   adminLinkVisible?: boolean;
   createdAt?: Date;
@@ -390,6 +388,7 @@ export interface Proceeding {
   volume: string;
   editors: string;
   image: string;
-  link: string;
+  link?: string; // Springer's page for the volume
+  download?: string; // served by this site, shown once the PDF is uploaded
   description: string;
 }

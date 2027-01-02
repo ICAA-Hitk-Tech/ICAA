@@ -1,9 +1,9 @@
 // Reads the designated Google Drive folder, matches <PID>.pdf to users in MongoDB,
-// and saves the Google Drive file ID into users.certs.<PID>. The proceedings PDF
-// (PROCEEDINGS.pdf, for authors) goes into settings.
+// and saves the Google Drive file ID into users.certs.<PID>.
+// The proceedings PDF needs no sync: the site finds it in the folder by itself.
 // Usage: npx tsx scripts/sync-certificates.ts [--dry]
 
-import { db, type SettingsDoc, type UserDoc } from "../lib/db";
+import { db, type UserDoc } from "../lib/db";
 import { listDriveCertificates } from "../lib/drive";
 import { parsePid, pidShape } from "../lib/ids";
 import { PROCEEDINGS_BOOK } from "../constants/2027/proceedingsBook";
@@ -28,7 +28,6 @@ async function main() {
 
   const seenPids = new Set<string>();
   let matched = 0;
-  let book: string | null = null;
 
   for (const f of files) {
     if (!f.name.toLowerCase().endsWith(".pdf")) {
@@ -36,11 +35,8 @@ async function main() {
       continue;
     }
 
-    if (f.name.toLowerCase() === PROCEEDINGS_BOOK.driveName.toLowerCase()) {
-      console.log(book ? `DUPLICATE ${f.name} (ignored)` : `MATCHED   ${f.name} -> authors (${f.id})`);
-      book ??= f.id;
-      continue;
-    }
+    if (f.name.toLowerCase() === PROCEEDINGS_BOOK.driveName.toLowerCase())
+      continue; // not a certificate
 
     const pid = f.name.replace(/\.pdf$/i, "");
     if (!shape.test(pid)) {
@@ -84,17 +80,6 @@ async function main() {
         },
       );
     }
-  }
-
-  if (!book) console.log(`MISSING   ${PROCEEDINGS_BOOK.driveName}: authors are not offered the proceedings`);
-  if (!DRY) {
-    await d.collection<SettingsDoc>("settings").updateOne(
-      { _id: "flags" },
-      book
-        ? { $set: { proceedings: { fileId: book, syncedAt: new Date() } } }
-        : { $unset: { proceedings: "" } },
-      { upsert: true },
-    );
   }
 
   const allUsers = await users.find({}).toArray();
