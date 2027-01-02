@@ -43,6 +43,8 @@ export const images = {
     "https://res.cloudinary.com/dvapbwk7l/image/upload/v1781343219/taxi_zp8yti.jpg",
   howrah2:
     "https://res.cloudinary.com/dvapbwk7l/image/upload/v1781343322/howrah_hhskxo.jpg",
+  Springer2027:
+    "https://res.cloudinary.com/dvapbwk7l/image/upload/v1798825542/lncs-17427_py2pj7.jpg",
   Springer2026:
     "https://res.cloudinary.com/dvapbwk7l/image/upload/v1781467830/2026_o2iqv3.jpg",
   Springer2025:

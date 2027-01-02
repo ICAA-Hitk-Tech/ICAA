@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence, Variants } from "framer-motion";
 import Image from "next/image";
-import { FaArrowLeft } from "react-icons/fa6";
+import { FaArrowLeft, FaDownload } from "react-icons/fa6";
 import { YEAR_LINKS } from "@/lib/config";
 import { Proceeding } from "@/lib/types";
 
@@ -10,6 +10,8 @@ interface BookSpreadProps {
   currentBook: Proceeding;
   pageIndex: number;
   direction: number;
+  /** The PDF is uploaded, so a volume with `download` can offer it */
+  downloadReady: boolean;
 }
 
 const contentVariants: Variants = {
@@ -33,6 +35,7 @@ export default function BookSpread({
   currentBook,
   pageIndex,
   direction,
+  downloadReady,
 }: BookSpreadProps) {
   return (
     <motion.div
@@ -125,27 +128,39 @@ export default function BookSpread({
                   {currentBook.description}
                 </p>
 
-                {/* Dual action buttons */}
-                <div className="grid grid-cols-2 gap-3 pt-4 border-t border-border/50 mt-auto">
-                  <a
-                    href={currentBook.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group/btn flex items-center justify-center gap-1.5 px-3 py-2.5 border-2 border-ink bg-surface hover:bg-border text-ink font-bold shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 text-xs text-center cursor-pointer"
-                  >
-                    <span>View Publication</span>
-                    <FaArrowLeft className="w-3 h-3 rotate-180 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
-                  </a>
-
-                  <a
-                    href={YEAR_LINKS[currentBook.year] || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group/btn flex items-center justify-center gap-1.5 px-3 py-2.5 border-2 border-ink bg-surface hover:bg-border text-ink font-bold shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 text-xs text-center cursor-pointer"
-                  >
-                    <span>Visit Site</span>
-                    <FaArrowLeft className="w-3 h-3 rotate-180 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
-                  </a>
+                {/* Action buttons: only those this volume has */}
+                <div className="flex gap-3 pt-4 border-t border-border/50 mt-auto empty:hidden">
+                  {currentBook.download && downloadReady && (
+                    <a
+                      href={currentBook.download}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 border-2 border-ink bg-grove-600 hover:bg-grove-800 text-paper font-bold shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 text-xs text-center cursor-pointer"
+                    >
+                      <FaDownload className="w-3 h-3" />
+                      <span>Download PDF</span>
+                    </a>
+                  )}
+                  {currentBook.link && (
+                    <a
+                      href={currentBook.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group/btn flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 border-2 border-ink bg-surface hover:bg-border text-ink font-bold shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 text-xs text-center cursor-pointer"
+                    >
+                      <span>View Publication</span>
+                      <FaArrowLeft className="w-3 h-3 rotate-180 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+                    </a>
+                  )}
+                  {YEAR_LINKS[currentBook.year] && (
+                    <a
+                      href={YEAR_LINKS[currentBook.year]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group/btn flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 border-2 border-ink bg-surface hover:bg-border text-ink font-bold shadow-[2px_2px_0px_0px_var(--color-ink)] active:translate-x-0 active:translate-y-0 active:shadow-none transition-all duration-150 text-xs text-center cursor-pointer"
+                    >
+                      <span>Visit Site</span>
+                      <FaArrowLeft className="w-3 h-3 rotate-180 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+                    </a>
+                  )}
                 </div>
               </div>
             )}

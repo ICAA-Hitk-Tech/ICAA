@@ -356,47 +356,58 @@ describe("public certificate download", () => {
   });
 });
 
-describe("proceedings (authors only)", () => {
+// The PDF comes straight from Drive, so what to expect depends on whether it is there
+describe("proceedings", () => {
   const page = (id: string) => get(`/certificates/${id}`);
-  const download = (id: string) =>
-    call("GET", `/api/certificates/${id}/proceedings/download`, { headers: { "x-forwarded-for": "e2e-cert" } });
-  const setFlags = async (update: Record<string, unknown>) =>
-    (await testDb()).collection<{ _id: string }>("settings").updateOne({ _id: "flags" }, update, { upsert: true });
+  // Only the answer's first part: the real file is large
+  const status = async (path: string) => {
+    const r = await fetch(`${BASE}${path}`, { headers: { "x-forwarded-for": "e2e-cert" } });
+    const text = r.ok ? "" : await r.text();
+    if (r.ok) await r.body?.cancel();
+    return [r.status, text];
+  };
+  const download = (id: string) => status(`/api/certificates/${id}/proceedings/download`);
+  const release = async (certificatesReleased: boolean) =>
+    (await testDb())
+      .collection<{ _id: string }>("settings")
+      .updateOne({ _id: "flags" }, { $set: { certificatesReleased } }, { upsert: true });
   const offered = async (id: string) => /proceedings\/download/.test((await page(id)).text);
 
-  // Not a real Drive file: past the author check, the download can only answer 502
-  const ready = { $set: { certificatesReleased: true, proceedings: { fileId: "e2e-no-such-file", syncedAt: new Date() } } };
-
-  it("an author sees it and may download it", async () => {
-    await setFlags(ready);
-    expect(await offered(P.autSpk._id)).toBe(true);
-    expect((await download(P.autSpk._id)).status).toBe(502);
+  let uploaded = false;
+  beforeAll(async () => {
+    uploaded = (await status("/api/proceedings/download"))[0] === 200;
   });
 
-  it("nobody else sees it, and its link looks like any wrong link", async () => {
-    await setFlags(ready);
+  it("the public page offers it to everyone, released or not", async () => {
+    await release(false);
+    const html = async () => (await get("/2027/proceedings")).text;
+    expect(await html()).toContain("Volume 17427");
+    // The page is kept for a minute, so it may take that long to follow Drive
+    await expect
+      .poll(async () => (await html()).includes('href="/api/proceedings/download"'), { timeout: 75_000, interval: 2_000 })
+      .toBe(uploaded);
+  }, 80_000);
+
+  it("an author gets it on their certificate page after release, not before", async () => {
+    await release(true);
+    expect(await offered(P.autSpk._id)).toBe(uploaded);
+    expect((await download(P.autSpk._id))[0]).toBe(uploaded ? 200 : 404);
+    await release(false);
+    expect(await offered(P.autSpk._id)).toBe(false);
+    expect((await download(P.autSpk._id))[0]).toBe(404);
+  });
+
+  it("other certificate pages show no sign of it, and its link looks like any wrong link", async () => {
+    await release(true);
     const madeUp = await download("f".repeat(32));
-    expect(madeUp.status).toBe(404);
+    expect(madeUp[0]).toBe(404);
     for (const p of [P.att, P.vlt, P.odd, P.spk]) {
       const r = await page(p._id);
       expect(r.status, p.name).toBe(200);
       expect(r.text, p.name).not.toMatch(/proceedings\/download|Download Proceedings/);
-      const d = await download(p._id);
-      expect([d.status, d.text], p.name).toEqual([404, madeUp.text]);
+      expect(await download(p._id), p.name).toEqual(madeUp);
     }
   });
 
-  it("authors get no sign of it before release, or before it is uploaded", async () => {
-    for (const update of [
-      { $set: { certificatesReleased: false } },
-      { $set: { certificatesReleased: true }, $unset: { proceedings: "" } },
-    ]) {
-      await setFlags(ready);
-      await setFlags(update);
-      expect(await offered(P.autSpk._id)).toBe(false);
-      expect((await download(P.autSpk._id)).status).toBe(404);
-    }
-  });
-
-  afterAll(() => setFlags({ $set: { certificatesReleased: false }, $unset: { proceedings: "" } }));
+  afterAll(() => release(false));
 });

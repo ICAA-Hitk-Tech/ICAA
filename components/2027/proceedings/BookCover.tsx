@@ -49,7 +49,7 @@ export default function BookCover({ onOpen }: BookCoverProps) {
         </h3>
         <div className="w-24 h-0.75 bg-gamboge my-8 shadow-[0px_2px_4px_rgba(0,0,0,0.5)]" />
         <p className="text-xs md:text-sm font-mono text-paper/60 uppercase tracking-[0.15em] mt-2">
-          Volumes: 2014 • 2025 • 2026
+          Volumes: 2027, &apos;26, &apos;25, &apos;14
         </p>
       </div>
 

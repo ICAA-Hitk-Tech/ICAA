@@ -9,6 +9,7 @@ import {
 
 interface PlaybackControlsProps {
   pageIndex: number;
+  pageCount: number;
   isPlaying: boolean;
   onPrev: () => void;
   onNext: () => void;
@@ -17,6 +18,7 @@ interface PlaybackControlsProps {
 
 export default function PlaybackControls({
   pageIndex,
+  pageCount,
   isPlaying,
   onPrev,
   onNext,
@@ -54,7 +56,7 @@ export default function PlaybackControls({
       </div>
 
       <div className="font-mono text-xs text-ink-dim text-center">
-        Page {pageIndex + 1} of 4
+        Page {pageIndex + 1} of {pageCount}
       </div>
     </div>
   );
